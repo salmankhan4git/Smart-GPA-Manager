@@ -13,3 +13,30 @@
 .externalNativeBuild
 .cxx
 local.properties
+
+*.iml
+.gradle/
+local.properties
+build/
+captures/
+.externalNativeBuild/
+.cxx/
+.DS_Store
+
+# Android Studio
+.idea/
+!.idea/codeStyles/
+!.idea/runConfigurations/
+
+# Signing keys and secrets (NEVER upload)
+*.jks
+*.keystore
+keystore.properties
+*.pem
+
+# Build outputs
+*.apk
+*.aab
+
+# Firebase config (uncomment if the repo is PUBLIC)
+# app/google-services.json
