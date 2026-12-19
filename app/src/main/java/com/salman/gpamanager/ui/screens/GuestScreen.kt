@@ -281,6 +281,7 @@ fun GuestScreen(
                         expandedSubjectMap = expandedSubjectMap,
                         onToggleExpand = { expandedSemesterMap[sem.id] = !semExpanded },
                         onEditSemester = { editingSemester = sem },
+                        onSaveSemester = onSaveSemester,
                         onDeleteSemester = { deletingSemester = sem },
                         onAddSubject = { onAddSubject(sem.id) },
                         onSaveSubject = onSaveSubject,
@@ -383,6 +384,7 @@ private fun GuestSemesterCard(
     expandedSubjectMap: MutableMap<Long, Boolean>,
     onToggleExpand: () -> Unit,
     onEditSemester: () -> Unit,
+    onSaveSemester: (SemesterRecord) -> Unit,
     onDeleteSemester: () -> Unit,
     onAddSubject: () -> Unit,
     onSaveSubject: (SubjectRecord) -> Unit,
@@ -405,16 +407,28 @@ private fun GuestSemesterCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = sem.name,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = sem.name,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        FilterChip(
+                            selected = sem.countInCgpa,
+                            onClick = { onSaveSemester(sem.copy(countInCgpa = !sem.countInCgpa)) },
+                            label = { Text(if (sem.countInCgpa) "Counted" else "Not counted", style = MaterialTheme.typography.labelSmall) },
+                            modifier = Modifier.height(26.dp)
+                        )
+                    }
                     val semGpaStr = summary.officialGpa ?: summary.provisionalGpa
+                    val countNote = if (sem.countInCgpa) "" else " (Not counted)"
                     Text(
-                        text = "GPA ${GpaCalculator.formatGpa(semGpaStr, decimalPlaces)} (${GpaCalculator.formatPercentage(summary.percentage)}) • ${GpaCalculator.formatMarks(summary.totalCreditHours)} credits",
+                        text = "GPA ${GpaCalculator.formatGpa(semGpaStr, decimalPlaces)} (${GpaCalculator.formatPercentage(summary.percentage)})$countNote • ${GpaCalculator.formatMarks(summary.totalCreditHours)} cr",
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (summary.isCompleted) SuccessGreen else MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = if (summary.isCompleted && sem.countInCgpa) SuccessGreen else MaterialTheme.colorScheme.onSurfaceVariant,
                         fontWeight = FontWeight.Medium
                     )
                 }

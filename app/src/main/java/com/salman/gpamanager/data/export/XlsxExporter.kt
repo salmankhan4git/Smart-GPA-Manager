@@ -101,19 +101,20 @@ object XlsxExporter {
 
         var subRowIndex = 2
         semesters.forEach { summary ->
+            val semName = if (summary.semester.countInCgpa) summary.semester.name else "${summary.semester.name} (Not counted)"
             summary.subjects.forEach { sub ->
                 val qp = if (sub.hasCompleteResult) sub.calculatedGpa * sub.creditHours else 0.0
                 subjectRows += listOf(
-                    CellValue.Text(summary.semester.name, 0),
+                    CellValue.Text(semName, 0),
                     CellValue.Text(sub.name, 0),
                     CellValue.Number(sub.creditHours, 2),
                     CellValue.Text(sub.entryMode.name, 0),
-                    CellValue.Number(sub.sessionalMarks ?: 0.0, 2),
-                    CellValue.Number(sub.midtermMarks ?: 0.0, 2),
-                    CellValue.Number(sub.finalMarks ?: 0.0, 2),
-                    CellValue.Number(sub.totalMarks, 2),
-                    CellValue.Text(sub.gradeLetter, 0),
-                    CellValue.Number(sub.calculatedGpa, 4),
+                    if (sub.hasCompleteResult) CellValue.Number(sub.sessionalMarks ?: 0.0, 2) else CellValue.Text("-", 0),
+                    if (sub.hasCompleteResult) CellValue.Number(sub.midtermMarks ?: 0.0, 2) else CellValue.Text("-", 0),
+                    if (sub.hasCompleteResult) CellValue.Number(sub.finalMarks ?: 0.0, 2) else CellValue.Text("-", 0),
+                    if (sub.hasCompleteResult) CellValue.Number(sub.totalMarks, 2) else CellValue.Text("-", 0),
+                    CellValue.Text(if (sub.hasCompleteResult) sub.gradeLetter else "-", 0),
+                    if (sub.hasCompleteResult) CellValue.Number(sub.calculatedGpa, 4) else CellValue.Text("-", 0),
                     CellValue.Formula("C$subRowIndex*J$subRowIndex", qp, 4)
                 )
                 subRowIndex++

@@ -104,6 +104,8 @@ fun ProfileSettingsScreen(
     onExportJsonBackup: () -> Unit,
     onImportJsonBackup: () -> Unit,
     onRequestNotificationPermission: () -> Unit,
+    onSendFeedback: (message: String, onResult: (String?) -> Unit) -> Unit,
+    onInviteFriends: () -> Unit,
     onLogout: () -> Unit
 ) {
     val dateFormat = remember { SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.US) }
@@ -118,6 +120,7 @@ fun ProfileSettingsScreen(
     var scalePinInput by remember { mutableStateOf("") }
     var pinErrorMsg by remember { mutableStateOf<String?>(null) }
     var showGpaScaleEditor by remember { mutableStateOf(false) }
+    var showResetScaleConfirmDialog by remember { mutableStateOf(false) }
 
     // Phase 7: Collapsed Advanced Section
     var showAdvancedSection by remember { mutableStateOf(false) }
@@ -267,17 +270,17 @@ fun ProfileSettingsScreen(
         // Appearance & Preferences
         item {
             Card(
-                shape = RoundedCornerShape(20.dp),
+                shape = RoundedCornerShape(18.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                elevation = CardDefaults.cardElevation(defaultElevation = 1.5.dp),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(Icons.Rounded.Palette, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Icon(Icons.Rounded.Palette, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
                         Text(
                             text = "Theme & Display",
                             style = MaterialTheme.typography.titleMedium,
@@ -285,7 +288,6 @@ fun ProfileSettingsScreen(
                         )
                     }
 
-                    Text("App Theme", style = MaterialTheme.typography.labelMedium)
                     SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                         AppThemeMode.entries.forEachIndexed { idx, mode ->
                             SegmentedButton(
@@ -293,28 +295,25 @@ fun ProfileSettingsScreen(
                                 onClick = { onThemeModeChange(mode) },
                                 shape = SegmentedButtonDefaults.itemShape(idx, AppThemeMode.entries.size)
                             ) {
-                                Text(mode.label)
+                                Text(mode.label, style = MaterialTheme.typography.labelSmall)
                             }
                         }
                     }
 
-                    HorizontalDivider()
-
-                    Text("GPA Decimal Precision", style = MaterialTheme.typography.labelMedium)
                     SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                         SegmentedButton(
                             selected = preferences.gpaDecimalPlaces == 2,
                             onClick = { onGpaDecimalsChange(2) },
                             shape = SegmentedButtonDefaults.itemShape(0, 2)
                         ) {
-                            Text("2 Decimals (3.50)")
+                            Text("2 Decimals", style = MaterialTheme.typography.labelSmall)
                         }
                         SegmentedButton(
                             selected = preferences.gpaDecimalPlaces == 3,
                             onClick = { onGpaDecimalsChange(3) },
                             shape = SegmentedButtonDefaults.itemShape(1, 2)
                         ) {
-                            Text("3 Decimals (3.500)")
+                            Text("3 Decimals", style = MaterialTheme.typography.labelSmall)
                         }
                     }
                 }
@@ -411,17 +410,50 @@ fun ProfileSettingsScreen(
                                     Text("Restore File")
                                 }
                             }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = if (user.gpaScale != null) "Custom Scale active" else "Default GPA scale",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (user.gpaScale != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                TextButton(
+                                    onClick = {
+                                        scalePinInput = ""
+                                        pinErrorMsg = null
+                                        showPinPromptDialog = true
+                                    }
+                                ) {
+                                    Text("Edit Scale (PIN)", style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
+
+                            if (user.gpaScale != null) {
+                                OutlinedButton(
+                                    onClick = { showResetScaleConfirmDialog = true },
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text("Reset to default scale", style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
                         }
                     }
                 }
             }
         }
 
-        // Version & Hidden GPA Scale Trigger (Phase 4) + Feedback (Task 8)
+        // Version, Invite Friends & Direct Feedback (Task 9 & 10)
         item {
             var showFeedbackDialog by remember { mutableStateOf(false) }
             var feedbackComment by remember { mutableStateOf("") }
-            val context = LocalContext.current
+            var isSendingFeedback by remember { mutableStateOf(false) }
+            var feedbackError by remember { mutableStateOf<String?>(null) }
 
             Column(
                 modifier = Modifier
@@ -445,54 +477,99 @@ fun ProfileSettingsScreen(
                     }
                 )
 
-                TextButton(onClick = { showFeedbackDialog = true }) {
-                    Text("Feedback", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                TextButton(onClick = onInviteFriends) {
+                    Text("Invite friends", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+                }
+
+                if (!user.isGuest) {
+                    TextButton(onClick = { showFeedbackDialog = true }) {
+                        Text("Feedback", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
 
-            if (showFeedbackDialog) {
+            if (showFeedbackDialog && !user.isGuest) {
                 AlertDialog(
-                    onDismissRequest = { showFeedbackDialog = false },
+                    onDismissRequest = { if (!isSendingFeedback) showFeedbackDialog = false },
                     title = { Text("Send Feedback") },
                     text = {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("We'd love to hear your feedback or suggestions!")
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("Write your comment or suggestions:", style = MaterialTheme.typography.bodySmall)
                             OutlinedTextField(
                                 value = feedbackComment,
-                                onValueChange = { feedbackComment = it },
-                                placeholder = { Text("Write your comment here...") },
+                                onValueChange = { text ->
+                                    if (text.length <= 1000) {
+                                        feedbackComment = text
+                                        feedbackError = null
+                                    }
+                                },
+                                placeholder = { Text("Type here...") },
                                 minLines = 3,
                                 maxLines = 6,
                                 modifier = Modifier.fillMaxWidth()
                             )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.End
+                            ) {
+                                Text(
+                                    text = "${feedbackComment.length}/1000",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (feedbackComment.length > 1000) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            if (feedbackError != null) {
+                                Surface(
+                                    color = MaterialTheme.colorScheme.errorContainer,
+                                    shape = RoundedCornerShape(8.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        text = feedbackError!!,
+                                        color = MaterialTheme.colorScheme.onErrorContainer,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        modifier = Modifier.padding(8.dp)
+                                    )
+                                }
+                            }
                         }
                     },
                     confirmButton = {
                         Button(
                             onClick = {
-                                val comment = feedbackComment.trim()
-                                if (comment.isNotBlank()) {
-                                    val userInfo = if (!user.isGuest) "User: ${user.fullName} (${user.rollNumber})" else "User: Guest"
-                                    val bodyText = "$comment\n\n---\n$userInfo\nApp Version: 1.0"
-                                    val mailUri = android.net.Uri.parse("mailto:salmankhan4edu@gmail.com")
-                                    val intent = android.content.Intent(android.content.Intent.ACTION_SENDTO, mailUri).apply {
-                                        putExtra(android.content.Intent.EXTRA_SUBJECT, "Smart GPA Manager Feedback")
-                                        putExtra(android.content.Intent.EXTRA_TEXT, bodyText)
-                                    }
-                                    try {
-                                        context.startActivity(android.content.Intent.createChooser(intent, "Send Feedback via"))
+                                val clean = feedbackComment.trim()
+                                if (clean.isBlank()) {
+                                    feedbackError = "Feedback message cannot be empty."
+                                    return@Button
+                                }
+                                isSendingFeedback = true
+                                feedbackError = null
+                                onSendFeedback(clean) { err ->
+                                    isSendingFeedback = false
+                                    if (err == null) {
+                                        feedbackComment = ""
                                         showFeedbackDialog = false
-                                    } catch (_: Exception) {
-                                        android.widget.Toast.makeText(context, "No email app found.", android.widget.Toast.LENGTH_SHORT).show()
+                                    } else {
+                                        feedbackError = err
                                     }
                                 }
-                            }
+                            },
+                            enabled = !isSendingFeedback && feedbackComment.isNotBlank() && feedbackComment.length <= 1000
                         ) {
-                            Text("Send")
+                            if (isSendingFeedback) {
+                                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+                                Spacer(Modifier.width(6.dp))
+                                Text("Sending...")
+                            } else {
+                                Text(if (feedbackError != null) "Retry" else "Send")
+                            }
                         }
                     },
                     dismissButton = {
-                        TextButton(onClick = { showFeedbackDialog = false }) { Text("Cancel") }
+                        TextButton(
+                            onClick = { showFeedbackDialog = false },
+                            enabled = !isSendingFeedback
+                        ) { Text("Cancel") }
                     }
                 )
             }
@@ -589,6 +666,27 @@ fun ProfileSettingsScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showChangePasswordDialog = false }) { Text("Cancel") }
+            }
+        )
+    }
+
+    if (showResetScaleConfirmDialog) {
+        AlertDialog(
+            onDismissRequest = { showResetScaleConfirmDialog = false },
+            title = { Text("Reset GPA Scale?") },
+            text = { Text("Reset to official default GPA formula? All subject GPAs will be recalculated.") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onResetGpaScale()
+                        showResetScaleConfirmDialog = false
+                    }
+                ) {
+                    Text("Reset")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showResetScaleConfirmDialog = false }) { Text("Cancel") }
             }
         )
     }

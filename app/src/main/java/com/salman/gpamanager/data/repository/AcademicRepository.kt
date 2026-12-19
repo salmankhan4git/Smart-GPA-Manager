@@ -560,6 +560,21 @@ class AcademicRepository(
         academicDao.deleteBackup(userId, backupId)
     }
 
+    suspend fun sendFeedback(userId: Long, message: String): Result<Unit> {
+        val user = userDao.getUserById(userId)
+            ?: return Result.failure(IllegalStateException("User not found."))
+        if (user.isGuest || user.firebaseUid.isNullOrBlank()) {
+            return Result.failure(IllegalStateException("Feedback is for registered accounts only."))
+        }
+        return firebaseService.sendFeedback(
+            uid = user.firebaseUid,
+            email = user.gmail,
+            name = user.fullName,
+            roll = user.rollNumber,
+            message = message
+        )
+    }
+
     suspend fun syncBackupToCloud(userId: Long): Result<Long> {
         val user = userDao.getUserById(userId)
             ?: return Result.failure(IllegalStateException("User not found."))

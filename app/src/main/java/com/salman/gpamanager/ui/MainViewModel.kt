@@ -428,6 +428,31 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private var lastFeedbackSentMillis = 0L
+
+    fun sendFeedback(message: String, onDone: (String?) -> Unit) {
+        val uid = uiState.value.activeUser?.id ?: return onDone("User not signed in.")
+        val now = System.currentTimeMillis()
+        if (now - lastFeedbackSentMillis < 30_000) {
+            val remainSec = 30 - ((now - lastFeedbackSentMillis) / 1000)
+            return onDone("Please wait ${remainSec}s before sending feedback again.")
+        }
+
+        viewModelScope.launch {
+            val res = repository.sendFeedback(uid, message)
+            res.fold(
+                onSuccess = {
+                    lastFeedbackSentMillis = System.currentTimeMillis()
+                    localUiState.update { it.copy(statusMessage = "Thanks, feedback sent") }
+                    onDone(null)
+                },
+                onFailure = { e ->
+                    onDone(e.message ?: "Failed to send feedback.")
+                }
+            )
+        }
+    }
+
     // Hidden GPA Scale & PIN
     suspend fun verifyScalePin(pin: String): Boolean {
         val uid = uiState.value.activeUser?.id ?: return false

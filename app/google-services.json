@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "1057702887060",
+    "project_id": "smartgpamanager",
+    "storage_bucket": "smartgpamanager.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1057702887060:android:e6dbbcda532426fac77e81",
+        "android_client_info": {
+          "package_name": "com.salman.gpamanager"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC4jua2GthicJ3cCjBcBPNz15RYesGQ85s"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

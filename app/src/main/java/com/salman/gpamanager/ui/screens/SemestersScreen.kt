@@ -267,6 +267,7 @@ fun SemestersScreen(
                             editingSemester = sem
                             showSemesterSheet = true
                         },
+                        onSaveSemester = onSaveSemester,
                         onToggleArchive = { onToggleArchiveSemester(sem) },
                         onDeleteSemester = { deletingSemester = sem },
                         onAddOneTapSubject = { onAddOneTapSubject(sem.id) },
@@ -366,6 +367,7 @@ private fun SemesterCard(
     decimalPlaces: Int,
     onToggleExpand: () -> Unit,
     onEditSemester: () -> Unit,
+    onSaveSemester: (SemesterRecord) -> Unit,
     onToggleArchive: () -> Unit,
     onDeleteSemester: () -> Unit,
     onAddOneTapSubject: () -> Unit,
@@ -417,21 +419,28 @@ private fun SemesterCard(
                                 )
                             }
                         }
+                        FilterChip(
+                            selected = sem.countInCgpa,
+                            onClick = { onSaveSemester(sem.copy(countInCgpa = !sem.countInCgpa)) },
+                            label = { Text(if (sem.countInCgpa) "Counted" else "Not counted") },
+                            modifier = Modifier.height(28.dp)
+                        )
                     }
                     val semPct = summary.percentage?.let { GpaCalculator.formatPercentage(it) } ?: "--%"
+                    val countNote = if (sem.countInCgpa) "" else " (Not counted)"
                     val gpaSummary = when {
                         summary.officialGpa != null ->
-                            "GPA ${GpaCalculator.formatGpa(summary.officialGpa, decimalPlaces)} ($semPct)"
+                            "GPA ${GpaCalculator.formatGpa(summary.officialGpa, decimalPlaces)} ($semPct)$countNote"
                         summary.provisionalGpa != null ->
-                            "Provisional ${GpaCalculator.formatGpa(summary.provisionalGpa, decimalPlaces)} ($semPct)"
+                            "Provisional ${GpaCalculator.formatGpa(summary.provisionalGpa, decimalPlaces)} ($semPct)$countNote"
                         summary.subjects.isNotEmpty() ->
-                            "Pending (${summary.subjects.size} subjects)"
-                        else -> "No subjects"
+                            "Pending (${summary.subjects.size} subjects)$countNote"
+                        else -> "No subjects$countNote"
                     }
                     Text(
                         text = "$gpaSummary • ${GpaCalculator.formatMarks(summary.totalCreditHours)} credits",
                         style = MaterialTheme.typography.bodySmall,
-                        color = if (summary.isCompleted) SuccessGreen else MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = if (summary.isCompleted && sem.countInCgpa) SuccessGreen else MaterialTheme.colorScheme.onSurfaceVariant,
                         fontWeight = FontWeight.Medium
                     )
                 }

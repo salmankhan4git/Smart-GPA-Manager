@@ -218,6 +218,35 @@ class FirebaseCloudService {
         auth.signOut()
     }
 
+    suspend fun sendFeedback(
+        uid: String,
+        email: String,
+        name: String,
+        roll: String,
+        message: String,
+        appVersion: String = "1.0"
+    ): Result<Unit> {
+        return try {
+            val cleanMessage = message.trim()
+            require(cleanMessage.isNotBlank()) { "Feedback message cannot be empty." }
+            require(cleanMessage.length <= 1000) { "Feedback message exceeds 1000 characters." }
+
+            val data = mapOf(
+                "uid" to uid,
+                "email" to email.trim(),
+                "name" to name.trim(),
+                "roll" to roll.trim(),
+                "message" to cleanMessage,
+                "appVersion" to appVersion,
+                "timestamp" to FieldValue.serverTimestamp()
+            )
+            firestore.collection("feedback").add(data).awaitTask()
+            Result.success(Unit)
+        } catch (t: Throwable) {
+            Result.failure(Exception(t.localizedMessage ?: "Failed to send feedback."))
+        }
+    }
+
     private fun mapAuthError(t: Throwable): String {
         return when (t) {
             is FirebaseNetworkException -> "Network error. Check your connection."

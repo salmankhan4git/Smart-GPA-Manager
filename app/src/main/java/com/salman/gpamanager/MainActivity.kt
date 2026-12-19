@@ -304,6 +304,21 @@ private fun SmartGpaRoot(
                         notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                     }
                 },
+                onSendFeedback = { msg, onResult ->
+                    viewModel.sendFeedback(msg, onResult)
+                },
+                onInviteFriends = {
+                    val link = com.salman.gpamanager.config.AppConfig.INVITE_LINK
+                    if (link.contains("REPLACE_WITH_LINK")) {
+                        android.widget.Toast.makeText(context, "Invite link not set", android.widget.Toast.LENGTH_SHORT).show()
+                    } else {
+                        val shareIntent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(android.content.Intent.EXTRA_TEXT, "Try Smart GPA Manager, a simple GPA and CGPA tracker: $link")
+                        }
+                        context.startActivity(android.content.Intent.createChooser(shareIntent, "Invite friends via"))
+                    }
+                },
                 onLogout = viewModel::logout
             )
         }

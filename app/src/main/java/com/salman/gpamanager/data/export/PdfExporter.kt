@@ -181,12 +181,13 @@ object PdfExporter {
             ensureSpace(80f)
             val sem = semSummary.semester
             val semPctStr = semSummary.percentage?.let { GpaCalculator.formatPercentage(it) } ?: "--%"
+            val notCountedTag = if (sem.countInCgpa) "" else " [Not Counted]"
             val semGpaText = when {
                 semSummary.officialGpa != null ->
-                    "GPA: ${GpaCalculator.formatGpa(semSummary.officialGpa, decimalPlaces)} ($semPctStr)"
+                    "GPA: ${GpaCalculator.formatGpa(semSummary.officialGpa, decimalPlaces)} ($semPctStr)$notCountedTag"
                 semSummary.provisionalGpa != null ->
-                    "Provisional: ${GpaCalculator.formatGpa(semSummary.provisionalGpa, decimalPlaces)} ($semPctStr)"
-                else -> "Pending Results"
+                    "Provisional: ${GpaCalculator.formatGpa(semSummary.provisionalGpa, decimalPlaces)} ($semPctStr)$notCountedTag"
+                else -> "Pending Results$notCountedTag"
             }
 
             canvas.drawText(
@@ -239,20 +240,20 @@ object PdfExporter {
                     val clippedTitle = if (title.length > 26) title.take(24) + "…" else title
                     canvas.drawText(clippedTitle, cols[0], y + 13f, bodyPaint)
                     canvas.drawText(GpaCalculator.formatMarks(sub.creditHours), cols[1], y + 13f, bodyPaint)
-                    canvas.drawText(GpaCalculator.formatMarks(sub.sessionalMarks), cols[2], y + 13f, bodyPaint)
-                    canvas.drawText(GpaCalculator.formatMarks(sub.midtermMarks), cols[3], y + 13f, bodyPaint)
-                    canvas.drawText(GpaCalculator.formatMarks(sub.finalMarks), cols[4], y + 13f, bodyPaint)
+                    canvas.drawText(if (sub.hasCompleteResult) GpaCalculator.formatMarks(sub.sessionalMarks) else "-", cols[2], y + 13f, bodyPaint)
+                    canvas.drawText(if (sub.hasCompleteResult) GpaCalculator.formatMarks(sub.midtermMarks) else "-", cols[3], y + 13f, bodyPaint)
+                    canvas.drawText(if (sub.hasCompleteResult) GpaCalculator.formatMarks(sub.finalMarks) else "-", cols[4], y + 13f, bodyPaint)
                     canvas.drawText(
-                        "${GpaCalculator.formatMarks(sub.totalMarks)}/${GpaCalculator.formatMarks(sub.maxTotalMarks)}",
+                        if (sub.hasCompleteResult) "${GpaCalculator.formatMarks(sub.totalMarks)}/${GpaCalculator.formatMarks(sub.maxTotalMarks)}" else "-",
                         cols[5],
                         y + 13f,
                         bodyPaint
                     )
-                    canvas.drawText(sub.gradeLetter, cols[6], y + 13f, bodyBoldPaint)
+                    canvas.drawText(if (sub.hasCompleteResult) sub.gradeLetter else "-", cols[6], y + 13f, bodyBoldPaint)
                     val subGpa = if (sub.hasCompleteResult) {
                         GpaCalculator.formatGpa(sub.calculatedGpa, decimalPlaces)
                     } else {
-                        "Pending"
+                        "-"
                     }
                     canvas.drawText(subGpa, cols[7], y + 13f, bodyBoldPaint)
                     canvas.drawLine(MARGIN, y + 19f, tableRight, y + 19f, borderPaint)

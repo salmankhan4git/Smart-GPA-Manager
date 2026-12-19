@@ -252,4 +252,49 @@ class GpaCalculatorTest {
         assertEquals(3.33, decoded.semesters.first().subjects.first().calculatedGpa, 0.001)
         assertEquals(3.7, decoded.goalConfig!!.targetCgpa, 0.001)
     }
+
+    @Test
+    fun ungradedSubjectsDoNotCountAsZero() {
+        val sem = SemesterRecord(id = 1L, userId = 1L, name = "Semester 1", semesterNumber = 1)
+        val subUngraded = SubjectRecord(
+            id = 1L, userId = 1L, semesterId = 1L, name = "Subject 1", creditHours = 3.0,
+            entryMode = MarksEntryMode.DIRECT_TOTAL, directTotalMarks = null
+        )
+        val evaluated = GpaCalculator.evaluateSubject(subUngraded)
+        assertFalse(evaluated.hasCompleteResult)
+        assertEquals("-", evaluated.gradeLetter)
+        assertEquals(0.0, evaluated.calculatedGpa, 0.0001)
+
+        val summary = GpaCalculator.summarizeSemester(sem, listOf(evaluated))
+        assertNull(summary.officialGpa)
+        assertNull(summary.provisionalGpa)
+
+        val overview = GpaCalculator.buildAcademicOverview(listOf(summary))
+        assertNull(overview.currentCgpa)
+    }
+
+    @Test
+    fun notCountedSemesterIsExcludedFromCgpaAndOverview() {
+        val sem1 = SemesterRecord(id = 1L, userId = 1L, name = "Semester 1", semesterNumber = 1, countInCgpa = true)
+        val sub1 = SubjectRecord(
+            id = 1L, userId = 1L, semesterId = 1L, name = "Math", creditHours = 3.0,
+            entryMode = MarksEntryMode.DIRECT_TOTAL, directTotalMarks = 85.0
+        ) // GPA 4.0
+
+        val sem2 = SemesterRecord(id = 2L, userId = 1L, name = "Future Semester", semesterNumber = 2, countInCgpa = false)
+        val sub2 = SubjectRecord(
+            id = 2L, userId = 1L, semesterId = 2L, name = "Physics", creditHours = 3.0,
+            entryMode = MarksEntryMode.DIRECT_TOTAL, directTotalMarks = 50.0
+        ) // GPA 1.0 (should be excluded from CGPA)
+
+        val summary1 = GpaCalculator.summarizeSemester(sem1, listOf(sub1))
+        val summary2 = GpaCalculator.summarizeSemester(sem2, listOf(sub2))
+
+        val overview = GpaCalculator.buildAcademicOverview(listOf(summary1, summary2))
+
+        assertEquals(1, overview.countedSemestersCount)
+        assertEquals(2, overview.totalSemesters)
+        assertEquals(4.0, overview.currentCgpa!!, 0.0001)
+        assertEquals(3.0, overview.completedCreditHours, 0.0001)
+    }
 }
