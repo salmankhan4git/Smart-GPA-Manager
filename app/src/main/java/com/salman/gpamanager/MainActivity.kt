@@ -1,0 +1,311 @@
+package com.salman.gpamanager
+
+import android.Manifest
+import android.os.Build
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Assessment
+import androidx.compose.material.icons.rounded.Dashboard
+import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.School
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.salman.gpamanager.domain.model.SemesterWithSubjects
+import com.salman.gpamanager.ui.MainViewModel
+import com.salman.gpamanager.ui.screens.AuthScreen
+import com.salman.gpamanager.ui.screens.DashboardScreen
+import com.salman.gpamanager.ui.screens.GuestScreen
+import com.salman.gpamanager.ui.screens.GpaGoalsScreen
+import com.salman.gpamanager.ui.screens.ProfileSettingsScreen
+import com.salman.gpamanager.ui.screens.ReportsScreen
+import com.salman.gpamanager.ui.screens.SemestersScreen
+import com.salman.gpamanager.ui.theme.GPAManagerTheme
+
+private enum class MainTab(val label: String, val icon: ImageVector) {
+    DASHBOARD("Dashboard", Icons.Rounded.Dashboard),
+    SEMESTERS("Semesters", Icons.Rounded.School),
+    GOALS("Goals", Icons.Rounded.Flag),
+    REPORTS("Reports", Icons.Rounded.Assessment),
+    PROFILE("Profile", Icons.Rounded.Person)
+}
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        window.isNavigationBarContrastEnforced = false
+        setContent {
+            val viewModel: MainViewModel = viewModel()
+            val state by viewModel.uiState.collectAsStateWithLifecycle()
+
+            GPAManagerTheme(
+                themeMode = state.preferences.themeMode,
+                dynamicColor = state.preferences.useDynamicColors
+            ) {
+                SmartGpaRoot(viewModel = viewModel, state = state)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SmartGpaRoot(
+    viewModel: MainViewModel,
+    state: com.salman.gpamanager.ui.MainUiState
+) {
+    val context = LocalContext.current
+    val snackbarHostState = remember { SnackbarHostState() }
+    var currentTab by remember { mutableStateOf(MainTab.DASHBOARD) }
+    var pendingPdfSemester by remember { mutableStateOf<SemesterWithSubjects?>(null) }
+
+    val savePdfLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/pdf")
+    ) { uri ->
+        if (uri != null) {
+            viewModel.savePdfToUri(uri, pendingPdfSemester)
+        }
+        pendingPdfSemester = null
+    }
+
+    val saveXlsxLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument(
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        )
+    ) { uri ->
+        if (uri != null) viewModel.saveXlsxToUri(uri)
+    }
+
+    val exportBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) viewModel.exportBackupJsonToUri(uri)
+    }
+
+    val restoreBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) viewModel.restoreBackupJsonFromUri(uri)
+    }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { _ -> }
+
+    LaunchedEffect(state.statusMessage) {
+        val msg = state.statusMessage
+        if (!msg.isNullOrBlank()) {
+            snackbarHostState.showSnackbar(msg)
+            viewModel.clearStatusMessage()
+        }
+    }
+
+    LaunchedEffect(state.pendingShareIntent) {
+        val intent = state.pendingShareIntent
+        if (intent != null) {
+            context.startActivity(intent)
+            viewModel.clearPendingShareIntent()
+        }
+    }
+
+    if (state.isLoadingSession) {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator()
+        }
+        return
+    }
+
+    val coroutineScope = rememberCoroutineScope()
+
+    val user = state.activeUser
+    if (user == null) {
+        AuthScreen(
+            authBusy = state.authBusy,
+            authError = state.authError,
+            rememberedAccounts = state.rememberedAccounts,
+            onLogin = viewModel::login,
+            onRegister = viewModel::register,
+            onGuestMode = viewModel::enterGuestMode,
+            onForgotPassword = { email, onResult ->
+                viewModel.sendPasswordReset(email) { err ->
+                    onResult(err)
+                }
+            },
+            onRemoveRememberedAccount = viewModel::removeRememberedAccount,
+            onClearError = viewModel::clearAuthError
+        )
+        return
+    }
+
+    if (user.isGuest) {
+        Scaffold(
+            snackbarHost = { SnackbarHost(hostState = snackbarHostState) }
+        ) { _ ->
+            GuestScreen(
+                overview = state.overview,
+                semesters = state.semesters,
+                decimalPlaces = state.preferences.gpaDecimalPlaces,
+                onAddSemester = viewModel::addOneTapSemester,
+                onAddSubject = viewModel::addOneTapSubject,
+                onSaveSemester = viewModel::saveSemester,
+                onDeleteSemester = viewModel::deleteSemester,
+                onSaveSubject = viewModel::saveSubject,
+                onDeleteSubject = viewModel::deleteSubject,
+                onExitGuestMode = viewModel::logout
+            )
+        }
+        return
+    }
+
+    Scaffold(
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+        bottomBar = {
+            NavigationBar {
+                MainTab.entries.forEach { tab ->
+                    NavigationBarItem(
+                        selected = currentTab == tab,
+                        onClick = { currentTab = tab },
+                        icon = { Icon(tab.icon, contentDescription = tab.label) },
+                        label = {
+                            Text(
+                                text = tab.label,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    )
+                }
+            }
+        }
+    ) { innerPadding ->
+        when (currentTab) {
+            MainTab.DASHBOARD -> DashboardScreen(
+                contentPadding = innerPadding,
+                user = user,
+                overview = state.overview,
+                semesters = state.semesters,
+                goalConfig = state.goalConfig,
+                preferences = state.preferences,
+                onNavigateToSemesters = { currentTab = MainTab.SEMESTERS },
+                onGuestRegisterClick = { viewModel::logout }
+            )
+            MainTab.SEMESTERS -> SemestersScreen(
+                contentPadding = innerPadding,
+                userId = user.id,
+                semesters = state.semesters,
+                searchQuery = state.searchQuery,
+                sortOption = state.sortOption,
+                showArchived = state.showArchivedSemesters,
+                collapsedSemesterIds = state.collapsedSemesterIds,
+                decimalPlaces = state.preferences.gpaDecimalPlaces,
+                onSearchQueryChange = viewModel::setSearchQuery,
+                onSortOptionChange = viewModel::setSortOption,
+                onShowArchivedChange = viewModel::setShowArchivedSemesters,
+                onToggleSemesterExpanded = viewModel::toggleSemesterExpanded,
+                onAddOneTapSemester = viewModel::addOneTapSemester,
+                onAddOneTapSubject = viewModel::addOneTapSubject,
+                onSaveSemester = viewModel::saveSemester,
+                onToggleArchiveSemester = viewModel::toggleArchiveSemester,
+                onDeleteSemester = viewModel::deleteSemester,
+                onSaveSubject = viewModel::saveSubject,
+                onDeleteSubject = viewModel::deleteSubject
+            )
+            MainTab.GOALS -> GpaGoalsScreen(
+                contentPadding = innerPadding,
+                overview = state.overview,
+                goalConfig = state.goalConfig,
+                whatIfA = state.whatIfSubjectsA,
+                whatIfB = state.whatIfSubjectsB,
+                decimalPlaces = state.preferences.gpaDecimalPlaces,
+                onSaveGoalConfig = viewModel::saveGoalConfig,
+                onAddHypothetical = viewModel::addHypotheticalSubject,
+                onUpdateHypothetical = viewModel::updateHypotheticalSubject,
+                onRemoveHypothetical = viewModel::removeHypotheticalSubject
+            )
+            MainTab.REPORTS -> ReportsScreen(
+                contentPadding = innerPadding,
+                user = user,
+                overview = state.overview,
+                semesters = state.semesters,
+                searchQuery = state.searchQuery,
+                selectedSemesterFilterId = state.selectedSemesterFilterId,
+                sortOption = state.sortOption,
+                decimalPlaces = state.preferences.gpaDecimalPlaces,
+                onSearchQueryChange = viewModel::setSearchQuery,
+                onSemesterFilterChange = viewModel::setSemesterFilter,
+                onSortOptionChange = viewModel::setSortOption,
+                onSharePdf = viewModel::sharePdfReport,
+                onSavePdf = { sem ->
+                    pendingPdfSemester = sem
+                    val suffix = sem?.semester?.name?.replace(Regex("[^A-Za-z0-9_-]"), "_") ?: "Transcript"
+                    savePdfLauncher.launch("SmartGPA_${user.rollNumber}_$suffix.pdf")
+                },
+                onShareXlsx = viewModel::shareXlsxWorkbook,
+                onSaveXlsx = {
+                    saveXlsxLauncher.launch("SmartGPA_${user.rollNumber}_Records.xlsx")
+                }
+            )
+            MainTab.PROFILE -> ProfileSettingsScreen(
+                contentPadding = innerPadding,
+                user = user,
+                preferences = state.preferences,
+                backups = state.backups,
+                isSyncingCloud = state.isSyncingCloud,
+                onUpdateProfile = viewModel::updateProfile,
+                onUpdatePassword = viewModel::updatePassword,
+                onThemeModeChange = viewModel::setThemeMode,
+                onDynamicColorsChange = viewModel::setUseDynamicColors,
+                onGpaDecimalsChange = viewModel::setGpaDecimalPlaces,
+                onSyncCloudNow = viewModel::syncCloudNow,
+                onRestoreCloudNow = viewModel::restoreFromCloudNow,
+                onVerifyPin = viewModel::verifyScalePin,
+                onUpdatePin = viewModel::updateScalePin,
+                onSaveGpaScale = viewModel::saveGpaScale,
+                onResetGpaScale = viewModel::resetGpaScaleToDefault,
+                onCreateSnapshot = viewModel::createLocalBackupSnapshot,
+                onRestoreSnapshot = viewModel::restoreFromSnapshot,
+                onDeleteSnapshot = viewModel::deleteBackupSnapshot,
+                onExportJsonBackup = {
+                    exportBackupLauncher.launch("SmartGPA_${user.rollNumber}_Backup.json")
+                },
+                onImportJsonBackup = {
+                    restoreBackupLauncher.launch(arrayOf("application/json", "*/*"))
+                },
+                onRequestNotificationPermission = {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    }
+                },
+                onLogout = viewModel::logout
+            )
+        }
+    }
+}

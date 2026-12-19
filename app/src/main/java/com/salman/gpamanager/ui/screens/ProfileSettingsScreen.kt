@@ -1,0 +1,764 @@
+package com.salman.gpamanager.ui.screens
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.rounded.CloudDownload
+import androidx.compose.material.icons.rounded.CloudUpload
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material.icons.rounded.Upload
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import com.salman.gpamanager.data.local.entity.BackupSnapshotEntity
+import com.salman.gpamanager.domain.calculator.GpaCalculator
+import com.salman.gpamanager.domain.model.AppThemeMode
+import com.salman.gpamanager.domain.model.GpaScaleEntry
+import com.salman.gpamanager.domain.model.UserPreferencesState
+import com.salman.gpamanager.domain.model.UserProfile
+import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+@Composable
+fun ProfileSettingsScreen(
+    contentPadding: PaddingValues,
+    user: UserProfile,
+    preferences: UserPreferencesState,
+    backups: List<BackupSnapshotEntity>,
+    isSyncingCloud: Boolean,
+    onUpdateProfile: (fullName: String, rollNumber: String, gmail: String) -> Unit,
+    onUpdatePassword: (currentPassword: String, newPassword: String) -> Unit,
+    onThemeModeChange: (AppThemeMode) -> Unit,
+    onDynamicColorsChange: (Boolean) -> Unit,
+    onGpaDecimalsChange: (Int) -> Unit,
+    onSyncCloudNow: () -> Unit,
+    onRestoreCloudNow: () -> Unit,
+    onVerifyPin: suspend (String) -> Boolean,
+    onUpdatePin: (newPin: String, onDone: (String?) -> Unit) -> Unit,
+    onSaveGpaScale: (List<GpaScaleEntry>?) -> Unit,
+    onResetGpaScale: () -> Unit,
+    onCreateSnapshot: (label: String) -> Unit,
+    onRestoreSnapshot: (BackupSnapshotEntity) -> Unit,
+    onDeleteSnapshot: (BackupSnapshotEntity) -> Unit,
+    onExportJsonBackup: () -> Unit,
+    onImportJsonBackup: () -> Unit,
+    onRequestNotificationPermission: () -> Unit,
+    onLogout: () -> Unit
+) {
+    val dateFormat = remember { SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.US) }
+    val scope = rememberCoroutineScope()
+
+    var showEditProfileDialog by remember { mutableStateOf(false) }
+    var showChangePasswordDialog by remember { mutableStateOf(false) }
+
+    // Phase 4: Hidden GPA Scale Editor triggered by 7 taps
+    var versionTapCount by remember { mutableIntStateOf(0) }
+    var showPinPromptDialog by remember { mutableStateOf(false) }
+    var scalePinInput by remember { mutableStateOf("") }
+    var pinErrorMsg by remember { mutableStateOf<String?>(null) }
+    var showGpaScaleEditor by remember { mutableStateOf(false) }
+
+    // Phase 7: Collapsed Advanced Section
+    var showAdvancedSection by remember { mutableStateOf(false) }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(
+            start = 16.dp,
+            end = 16.dp,
+            top = contentPadding.calculateTopPadding() + 10.dp,
+            bottom = contentPadding.calculateBottomPadding() + 24.dp
+        ),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        // Profile Header Card
+        item {
+            Card(
+                shape = RoundedCornerShape(22.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.primary
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Person,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onPrimary,
+                                    modifier = Modifier.padding(10.dp).size(28.dp)
+                                )
+                            }
+                            Column {
+                                Text(
+                                    text = user.fullName,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "Roll: ${user.rollNumber}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = user.gmail,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        IconButton(onClick = { showEditProfileDialog = true }) {
+                            Icon(Icons.Rounded.Edit, contentDescription = "Edit Profile")
+                        }
+                    }
+
+                    if (user.isGuest) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Text(
+                                text = "Guest Mode (Offline Only)",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Cloud Backup Row (Phase 7)
+        item {
+            Card(
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.5.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(Icons.Rounded.Cloud, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Text(
+                            text = "Cloud Backup",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+
+                    val lastSyncStr = user.lastSyncedAt?.let { dateFormat.format(Date(it)) } ?: "Never synced"
+                    Text(
+                        text = if (user.isGuest) "Guest mode is local only. Log in to sync to cloud." else "Last Synced: $lastSyncStr",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    if (!user.isGuest) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Button(
+                                onClick = onSyncCloudNow,
+                                enabled = !isSyncingCloud,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                if (isSyncingCloud) {
+                                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                                } else {
+                                    Icon(Icons.Rounded.CloudUpload, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Sync Now")
+                                }
+                            }
+                            OutlinedButton(
+                                onClick = onRestoreCloudNow,
+                                enabled = !isSyncingCloud,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(Icons.Rounded.CloudDownload, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Restore")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Appearance & Preferences
+        item {
+            Card(
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.5.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Icons.Rounded.Palette, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Text(
+                            text = "Theme & Display",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+
+                    Text("App Theme", style = MaterialTheme.typography.labelMedium)
+                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                        AppThemeMode.entries.forEachIndexed { idx, mode ->
+                            SegmentedButton(
+                                selected = preferences.themeMode == mode,
+                                onClick = { onThemeModeChange(mode) },
+                                shape = SegmentedButtonDefaults.itemShape(idx, AppThemeMode.entries.size)
+                            ) {
+                                Text(mode.label)
+                            }
+                        }
+                    }
+
+                    HorizontalDivider()
+
+                    Text("GPA Decimal Precision", style = MaterialTheme.typography.labelMedium)
+                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                        SegmentedButton(
+                            selected = preferences.gpaDecimalPlaces == 2,
+                            onClick = { onGpaDecimalsChange(2) },
+                            shape = SegmentedButtonDefaults.itemShape(0, 2)
+                        ) {
+                            Text("2 Decimals (3.50)")
+                        }
+                        SegmentedButton(
+                            selected = preferences.gpaDecimalPlaces == 3,
+                            onClick = { onGpaDecimalsChange(3) },
+                            shape = SegmentedButtonDefaults.itemShape(1, 2)
+                        ) {
+                            Text("3 Decimals (3.500)")
+                        }
+                    }
+                }
+            }
+        }
+
+        // Security / Account Actions
+        item {
+            Card(
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.5.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    if (!user.isGuest) {
+                        OutlinedButton(
+                            onClick = { showChangePasswordDialog = true },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Rounded.Lock, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("Change Account Password")
+                        }
+                    }
+
+                    Button(
+                        onClick = onLogout,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(if (user.isGuest) "Exit Guest Mode" else "Log Out")
+                    }
+                }
+            }
+        }
+
+        // Collapsed "Advanced" Section (Phase 7 & Phase 4 hidden scale editor)
+        item {
+            Card(
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { showAdvancedSection = !showAdvancedSection },
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Advanced Options",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Icon(
+                            imageVector = if (showAdvancedSection) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                            contentDescription = "Toggle Advanced"
+                        )
+                    }
+
+                    AnimatedVisibility(visible = showAdvancedSection) {
+                        Column(
+                            modifier = Modifier.padding(top = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            HorizontalDivider()
+
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(
+                                    onClick = onExportJsonBackup,
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Export JSON")
+                                }
+                                OutlinedButton(
+                                    onClick = onImportJsonBackup,
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(Icons.Rounded.Upload, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Restore File")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Version & Hidden GPA Scale Trigger (Phase 4) + Feedback (Task 8)
+        item {
+            var showFeedbackDialog by remember { mutableStateOf(false) }
+            var feedbackComment by remember { mutableStateOf("") }
+            val context = LocalContext.current
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = "Smart GPA Manager v1.0",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.clickable {
+                        versionTapCount++
+                        if (versionTapCount >= 7) {
+                            versionTapCount = 0
+                            scalePinInput = ""
+                            pinErrorMsg = null
+                            showPinPromptDialog = true
+                        }
+                    }
+                )
+
+                TextButton(onClick = { showFeedbackDialog = true }) {
+                    Text("Feedback", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+
+            if (showFeedbackDialog) {
+                AlertDialog(
+                    onDismissRequest = { showFeedbackDialog = false },
+                    title = { Text("Send Feedback") },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("We'd love to hear your feedback or suggestions!")
+                            OutlinedTextField(
+                                value = feedbackComment,
+                                onValueChange = { feedbackComment = it },
+                                placeholder = { Text("Write your comment here...") },
+                                minLines = 3,
+                                maxLines = 6,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    },
+                    confirmButton = {
+                        Button(
+                            onClick = {
+                                val comment = feedbackComment.trim()
+                                if (comment.isNotBlank()) {
+                                    val userInfo = if (!user.isGuest) "User: ${user.fullName} (${user.rollNumber})" else "User: Guest"
+                                    val bodyText = "$comment\n\n---\n$userInfo\nApp Version: 1.0"
+                                    val mailUri = android.net.Uri.parse("mailto:salmankhan4edu@gmail.com")
+                                    val intent = android.content.Intent(android.content.Intent.ACTION_SENDTO, mailUri).apply {
+                                        putExtra(android.content.Intent.EXTRA_SUBJECT, "Smart GPA Manager Feedback")
+                                        putExtra(android.content.Intent.EXTRA_TEXT, bodyText)
+                                    }
+                                    try {
+                                        context.startActivity(android.content.Intent.createChooser(intent, "Send Feedback via"))
+                                        showFeedbackDialog = false
+                                    } catch (_: Exception) {
+                                        android.widget.Toast.makeText(context, "No email app found.", android.widget.Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                            }
+                        ) {
+                            Text("Send")
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { showFeedbackDialog = false }) { Text("Cancel") }
+                    }
+                )
+            }
+        }
+    }
+
+    if (showEditProfileDialog) {
+        var name by remember { mutableStateOf(user.fullName) }
+        var roll by remember { mutableStateOf(user.rollNumber) }
+        var mail by remember { mutableStateOf(user.gmail) }
+        AlertDialog(
+            onDismissRequest = { showEditProfileDialog = false },
+            title = { Text("Edit Student Profile") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = name,
+                        onValueChange = { name = it },
+                        label = { Text("Full Name") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = roll,
+                        onValueChange = { roll = it },
+                        label = { Text("Roll Number") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = mail,
+                        onValueChange = { mail = it },
+                        label = { Text("Email") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (name.isNotBlank() && roll.isNotBlank()) {
+                            onUpdateProfile(name.trim(), roll.trim(), mail.trim())
+                            showEditProfileDialog = false
+                        }
+                    }
+                ) {
+                    Text("Save")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showEditProfileDialog = false }) { Text("Cancel") }
+            }
+        )
+    }
+
+    if (showChangePasswordDialog) {
+        var currentPw by remember { mutableStateOf("") }
+        var newPw by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showChangePasswordDialog = false },
+            title = { Text("Change Password") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = currentPw,
+                        onValueChange = { currentPw = it },
+                        label = { Text("Current Password") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = newPw,
+                        onValueChange = { newPw = it },
+                        label = { Text("New Password (min 6 chars)") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (currentPw.isNotBlank() && newPw.length >= 6) {
+                            onUpdatePassword(currentPw, newPw)
+                            showChangePasswordDialog = false
+                        }
+                    }
+                ) {
+                    Text("Update Password")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showChangePasswordDialog = false }) { Text("Cancel") }
+            }
+        )
+    }
+
+    if (showPinPromptDialog) {
+        AlertDialog(
+            onDismissRequest = { showPinPromptDialog = false },
+            title = { Text("GPA Scale Security PIN") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Enter 4-digit security PIN to access the GPA Scale Editor (Default PIN: 2468)")
+                    OutlinedTextField(
+                        value = scalePinInput,
+                        onValueChange = { scalePinInput = it.filter { ch -> ch.isDigit() }.take(6) },
+                        label = { Text("Enter PIN") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (pinErrorMsg != null) {
+                        Text(text = pinErrorMsg!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        scope.launch {
+                            val valid = onVerifyPin(scalePinInput)
+                            if (valid) {
+                                showPinPromptDialog = false
+                                showGpaScaleEditor = true
+                            } else {
+                                pinErrorMsg = "Incorrect PIN."
+                            }
+                        }
+                    }
+                ) {
+                    Text("Enter")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showPinPromptDialog = false }) { Text("Cancel") }
+            }
+        )
+    }
+
+    if (showGpaScaleEditor) {
+        GpaScaleEditorSheet(
+            currentScale = user.gpaScale ?: GpaCalculator.defaultGpaScale(),
+            onDismiss = { showGpaScaleEditor = false },
+            onSaveScale = { scale ->
+                onSaveGpaScale(scale)
+                showGpaScaleEditor = false
+            },
+            onResetDefault = {
+                onResetGpaScale()
+                showGpaScaleEditor = false
+            },
+            onUpdatePin = { newPin ->
+                onUpdatePin(newPin) { err ->
+                    if (err == null) {
+                        showGpaScaleEditor = false
+                    }
+                }
+            }
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun GpaScaleEditorSheet(
+    currentScale: List<GpaScaleEntry>,
+    onDismiss: () -> Unit,
+    onSaveScale: (List<GpaScaleEntry>) -> Unit,
+    onResetDefault: () -> Unit,
+    onUpdatePin: (newPin: String) -> Unit
+) {
+    var entries by remember { mutableStateOf(currentScale.sortedByDescending { it.minMarks }) }
+    var showChangePinDialog by remember { mutableStateOf(false) }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(text = "GPA Scale Editor", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                TextButton(onClick = { showChangePinDialog = true }) {
+                    Text("Change PIN")
+                }
+            }
+
+            Text("Per-user grading scale. Recalculates all GPA/CGPA across subjects.", style = MaterialTheme.typography.bodySmall)
+
+            LazyColumn(modifier = Modifier.height(280.dp)) {
+                items(entries) { entry ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(">= ${entry.minMarks}%", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                        Text("${entry.gpa} GPA (${entry.gradeLetter})", style = MaterialTheme.typography.bodyMedium)
+                    }
+                    HorizontalDivider()
+                }
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = onResetDefault,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Reset Default")
+                }
+                Button(
+                    onClick = { onSaveScale(entries) },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Save Scale")
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+        }
+    }
+
+    if (showChangePinDialog) {
+        var newPin by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showChangePinDialog = false },
+            title = { Text("Set New Security PIN") },
+            text = {
+                OutlinedTextField(
+                    value = newPin,
+                    onValueChange = { newPin = it.filter { ch -> ch.isDigit() }.take(6) },
+                    label = { Text("New 4-digit PIN") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (newPin.length >= 4) {
+                            onUpdatePin(newPin)
+                            showChangePinDialog = false
+                        }
+                    }
+                ) {
+                    Text("Set PIN")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showChangePinDialog = false }) { Text("Cancel") }
+            }
+        )
+    }
+}

@@ -1,0 +1,13 @@
+# Keep rules for kotlinx.serialization models used in JSON backup/restore
+-keepattributes *Annotation*,InnerClasses
+-dontnote kotlinx.serialization.SerializationKt
+
+-keepclassmembers class com.salman.gpamanager.domain.model.** {
+    *** Companion;
+}
+-keepclassmembers class com.salman.gpamanager.data.repository.** {
+    *** Companion;
+}
+-keepclasseswithmembers class com.salman.gpamanager.** {
+    kotlinx.serialization.KSerializer serializer(...);
+}
