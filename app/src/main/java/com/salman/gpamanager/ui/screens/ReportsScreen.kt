@@ -76,8 +76,9 @@ fun ReportsScreen(
     onShareXlsx: () -> Unit,
     onSaveXlsx: () -> Unit
 ) {
-    var inspectingSubject by remember { mutableStateOf<SubjectWithSemesterInfo?>(null) }
-    var showExportBottomSheet by remember { mutableStateOf(false) }
+    val currentUserId = remember(semesters) { semesters.firstOrNull()?.semester?.userId ?: user.id }
+    var inspectingSubject by remember(currentUserId) { mutableStateOf<SubjectWithSemesterInfo?>(null) }
+    var showExportBottomSheet by remember(currentUserId) { mutableStateOf(false) }
 
     val selectedSemesterObj = remember(semesters, selectedSemesterFilterId) {
         semesters.firstOrNull { it.semester.id == selectedSemesterFilterId }

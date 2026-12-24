@@ -27,6 +27,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Archive
 import androidx.compose.material.icons.rounded.CalendarToday
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.CheckCircleOutline
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
@@ -108,13 +110,14 @@ fun SemestersScreen(
     onSaveSubject: (SubjectRecord) -> Unit,
     onDeleteSubject: (SubjectRecord) -> Unit
 ) {
-    var editingSemester by remember { mutableStateOf<SemesterRecord?>(null) }
-    var showSemesterSheet by remember { mutableStateOf(false) }
-    var deletingSemester by remember { mutableStateOf<SemesterRecord?>(null) }
+    val currentUserId = remember(semesters) { semesters.firstOrNull()?.semester?.userId }
+    var editingSemester by remember(currentUserId) { mutableStateOf<SemesterRecord?>(null) }
+    var showSemesterSheet by remember(currentUserId) { mutableStateOf(false) }
+    var deletingSemester by remember(currentUserId) { mutableStateOf<SemesterRecord?>(null) }
 
-    var editingSubject by remember { mutableStateOf<SubjectRecord?>(null) }
-    var targetSemesterIdForSubject by remember { mutableStateOf<Long?>(null) }
-    var deletingSubject by remember { mutableStateOf<SubjectRecord?>(null) }
+    var editingSubject by remember(currentUserId) { mutableStateOf<SubjectRecord?>(null) }
+    var targetSemesterIdForSubject by remember(currentUserId) { mutableStateOf<Long?>(null) }
+    var deletingSubject by remember(currentUserId) { mutableStateOf<SubjectRecord?>(null) }
 
     val visibleSemesters = remember(semesters, searchQuery, sortOption, showArchived) {
         semesters
@@ -380,13 +383,13 @@ private fun SemesterCard(
     Card(
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(
-            containerColor = if (sem.isArchived) {
-                MaterialTheme.colorScheme.surfaceContainer
+            containerColor = if (sem.isArchived || !sem.countInCgpa) {
+                MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.75f)
             } else {
                 MaterialTheme.colorScheme.surface
             }
         ),
-        elevation = CardDefaults.cardElevation(defaultElevation = if (sem.isArchived) 0.dp else 1.5.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = if (sem.isArchived || !sem.countInCgpa) 0.dp else 1.5.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
@@ -398,36 +401,15 @@ private fun SemesterCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            text = sem.name,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        if (sem.isArchived) {
-                            Surface(
-                                color = MaterialTheme.colorScheme.surfaceVariant,
-                                shape = RoundedCornerShape(8.dp)
-                            ) {
-                                Text(
-                                    text = "Archived",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                                )
-                            }
-                        }
-                        FilterChip(
-                            selected = sem.countInCgpa,
-                            onClick = { onSaveSemester(sem.copy(countInCgpa = !sem.countInCgpa)) },
-                            label = { Text(if (sem.countInCgpa) "Counted" else "Not counted") },
-                            modifier = Modifier.height(28.dp)
-                        )
-                    }
+                    Text(
+                        text = sem.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                     val semPct = summary.percentage?.let { GpaCalculator.formatPercentage(it) } ?: "--%"
-                    val countNote = if (sem.countInCgpa) "" else " (Not counted)"
+                    val countNote = if (sem.countInCgpa) "" else " (Excluded)"
                     val gpaSummary = when {
                         summary.officialGpa != null ->
                             "GPA ${GpaCalculator.formatGpa(summary.officialGpa, decimalPlaces)} ($semPct)$countNote"
@@ -446,6 +428,16 @@ private fun SemesterCard(
                 }
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
+                        onClick = { onSaveSemester(sem.copy(countInCgpa = !sem.countInCgpa)) }
+                    ) {
+                        Icon(
+                            imageVector = if (sem.countInCgpa) Icons.Rounded.CheckCircle else Icons.Rounded.CheckCircleOutline,
+                            contentDescription = if (sem.countInCgpa) "Counted in CGPA" else "Excluded from CGPA",
+                            tint = if (sem.countInCgpa) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                     IconButton(onClick = onEditSemester) {
                         Icon(Icons.Rounded.Edit, contentDescription = "Edit Semester", modifier = Modifier.size(20.dp))
                     }
@@ -453,6 +445,7 @@ private fun SemesterCard(
                         Icon(
                             imageVector = if (sem.isArchived) Icons.Rounded.Unarchive else Icons.Rounded.Archive,
                             contentDescription = "Archive Toggle",
+                            tint = if (sem.isArchived) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -976,7 +969,7 @@ private fun SubjectEditorSheet(
                 OutlinedTextField(
                     value = directTotalText,
                     onValueChange = { directTotalText = it; errorMsg = null },
-                    label = { Text("Direct Total Marks (out of ${GpaCalculator.formatMarks(maxTot)})") },
+                    label = { Text("Total Marks / ${GpaCalculator.formatMarks(maxTot)})") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()

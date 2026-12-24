@@ -227,6 +227,11 @@ class FirebaseCloudService {
         appVersion: String = "1.0"
     ): Result<Unit> {
         return try {
+            val currentUser = auth.currentUser
+            if (currentUser == null || currentUser.uid != uid) {
+                return Result.failure(Exception("Feedback service not ready. Try again later."))
+            }
+
             val cleanMessage = message.trim()
             require(cleanMessage.isNotBlank()) { "Feedback message cannot be empty." }
             require(cleanMessage.length <= 1000) { "Feedback message exceeds 1000 characters." }
@@ -243,7 +248,14 @@ class FirebaseCloudService {
             firestore.collection("feedback").add(data).awaitTask()
             Result.success(Unit)
         } catch (t: Throwable) {
-            Result.failure(Exception(t.localizedMessage ?: "Failed to send feedback."))
+            android.util.Log.e("FirebaseFeedback", "Error writing feedback to Firestore", t)
+            val msg = if (t.localizedMessage?.contains("PERMISSION_DENIED", ignoreCase = true) == true ||
+                t.localizedMessage?.contains("permission", ignoreCase = true) == true) {
+                "Feedback service not ready. Try again later."
+            } else {
+                t.localizedMessage ?: "Failed to send feedback."
+            }
+            Result.failure(Exception(msg))
         }
     }
 

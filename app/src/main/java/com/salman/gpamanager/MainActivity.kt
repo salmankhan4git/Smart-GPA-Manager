@@ -10,6 +10,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Assessment
 import androidx.compose.material.icons.rounded.Dashboard
@@ -26,6 +27,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -165,58 +167,88 @@ private fun SmartGpaRoot(
         return
     }
 
+    var showAssistantScreen by remember { mutableStateOf(false) }
+    val assistantMessages by viewModel.assistantMessages.collectAsState()
+    val hasSeenGuide by viewModel.hasSeenAssistantGuide.collectAsState()
+
+    if (showAssistantScreen) {
+        com.salman.gpamanager.ui.screens.AssistantScreen(
+            messages = assistantMessages,
+            decimalPlaces = state.preferences.gpaDecimalPlaces,
+            hasSeenGuide = hasSeenGuide,
+            onSendMessage = viewModel::sendAssistantQuery,
+            onApplyPlan = viewModel::applyActionPlan,
+            onUndoLastAction = viewModel::undoLastAction,
+            onImportFile = viewModel::parseAndPlanFileImport,
+            onSetHasSeenGuide = viewModel::setHasSeenAssistantGuide,
+            onClearChat = viewModel::clearAssistantChat,
+            onBack = { showAssistantScreen = false }
+        )
+        return
+    }
+
     if (user.isGuest) {
-        Scaffold(
-            snackbarHost = { SnackbarHost(hostState = snackbarHostState) }
-        ) { _ ->
-            GuestScreen(
-                overview = state.overview,
-                semesters = state.semesters,
-                decimalPlaces = state.preferences.gpaDecimalPlaces,
-                onAddSemester = viewModel::addOneTapSemester,
-                onAddSubject = viewModel::addOneTapSubject,
-                onSaveSemester = viewModel::saveSemester,
-                onDeleteSemester = viewModel::deleteSemester,
-                onSaveSubject = viewModel::saveSubject,
-                onDeleteSubject = viewModel::deleteSubject,
-                onExitGuestMode = viewModel::logout
+        Box(modifier = Modifier.fillMaxSize()) {
+            Scaffold(
+                snackbarHost = { SnackbarHost(hostState = snackbarHostState) }
+            ) { paddingValues ->
+                Box(modifier = Modifier.padding(paddingValues)) {
+                    GuestScreen(
+                        overview = state.overview,
+                        semesters = state.semesters,
+                        decimalPlaces = state.preferences.gpaDecimalPlaces,
+                        onAddSemester = viewModel::addOneTapSemester,
+                        onAddSubject = viewModel::addOneTapSubject,
+                        onSaveSemester = viewModel::saveSemester,
+                        onDeleteSemester = viewModel::deleteSemester,
+                        onSaveSubject = viewModel::saveSubject,
+                        onDeleteSubject = viewModel::deleteSubject,
+                        onExitGuestMode = viewModel::logout
+                    )
+                }
+            }
+            com.salman.gpamanager.ui.components.DraggableAssistantFab(
+                yRatio = state.preferences.assistantFabYRatio,
+                onDragYRatioChanged = viewModel::setAssistantFabYRatio,
+                onClick = { showAssistantScreen = true }
             )
         }
         return
     }
 
-    Scaffold(
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-        bottomBar = {
-            NavigationBar {
-                MainTab.entries.forEach { tab ->
-                    NavigationBarItem(
-                        selected = currentTab == tab,
-                        onClick = { currentTab = tab },
-                        icon = { Icon(tab.icon, contentDescription = tab.label) },
-                        label = {
-                            Text(
-                                text = tab.label,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    )
+    Box(modifier = Modifier.fillMaxSize()) {
+        Scaffold(
+            snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+            bottomBar = {
+                NavigationBar {
+                    MainTab.entries.forEach { tab ->
+                        NavigationBarItem(
+                            selected = currentTab == tab,
+                            onClick = { currentTab = tab },
+                            icon = { Icon(tab.icon, contentDescription = tab.label) },
+                            label = {
+                                Text(
+                                    text = tab.label,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        )
+                    }
                 }
             }
-        }
-    ) { innerPadding ->
-        when (currentTab) {
-            MainTab.DASHBOARD -> DashboardScreen(
-                contentPadding = innerPadding,
-                user = user,
-                overview = state.overview,
-                semesters = state.semesters,
-                goalConfig = state.goalConfig,
-                preferences = state.preferences,
-                onNavigateToSemesters = { currentTab = MainTab.SEMESTERS },
-                onGuestRegisterClick = { viewModel::logout }
-            )
+        ) { innerPadding ->
+            when (currentTab) {
+                MainTab.DASHBOARD -> DashboardScreen(
+                    contentPadding = innerPadding,
+                    user = user,
+                    overview = state.overview,
+                    semesters = state.semesters,
+                    goalConfig = state.goalConfig,
+                    preferences = state.preferences,
+                    onNavigateToSemesters = { currentTab = MainTab.SEMESTERS },
+                    onGuestRegisterClick = { viewModel::logout }
+                )
             MainTab.SEMESTERS -> SemestersScreen(
                 contentPadding = innerPadding,
                 userId = user.id,
@@ -286,8 +318,6 @@ private fun SmartGpaRoot(
                 onGpaDecimalsChange = viewModel::setGpaDecimalPlaces,
                 onSyncCloudNow = viewModel::syncCloudNow,
                 onRestoreCloudNow = viewModel::restoreFromCloudNow,
-                onVerifyPin = viewModel::verifyScalePin,
-                onUpdatePin = viewModel::updateScalePin,
                 onSaveGpaScale = viewModel::saveGpaScale,
                 onResetGpaScale = viewModel::resetGpaScaleToDefault,
                 onCreateSnapshot = viewModel::createLocalBackupSnapshot,
@@ -323,4 +353,12 @@ private fun SmartGpaRoot(
             )
         }
     }
+    if (currentTab != MainTab.PROFILE) {
+        com.salman.gpamanager.ui.components.DraggableAssistantFab(
+            yRatio = state.preferences.assistantFabYRatio,
+            onDragYRatioChanged = viewModel::setAssistantFabYRatio,
+            onClick = { showAssistantScreen = true }
+        )
+    }
+}
 }

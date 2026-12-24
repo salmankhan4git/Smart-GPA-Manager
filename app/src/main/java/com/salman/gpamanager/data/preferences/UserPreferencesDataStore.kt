@@ -23,13 +23,19 @@ class UserPreferencesDataStore(private val context: Context) {
         val USE_DYNAMIC_COLORS = booleanPreferencesKey("use_dynamic_colors")
         val GPA_DECIMAL_PLACES = intPreferencesKey("gpa_decimal_places")
         val COMPACT_DASHBOARD = booleanPreferencesKey("compact_dashboard")
+        val ASSISTANT_FAB_Y_RATIO = androidx.datastore.preferences.core.floatPreferencesKey("assistant_fab_y_ratio")
         val REMEMBERED_ACCOUNTS_JSON = stringPreferencesKey("remembered_accounts_json")
+        val HAS_SEEN_ASSISTANT_GUIDE = booleanPreferencesKey("has_seen_assistant_guide")
     }
 
     private val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
 
     val activeUserId: Flow<Long?> = context.dataStore.data.map { prefs ->
         prefs[Keys.ACTIVE_USER_ID]?.takeIf { it > 0L }
+    }
+
+    val hasSeenAssistantGuide: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[Keys.HAS_SEEN_ASSISTANT_GUIDE] ?: false
     }
 
     val rememberedAccounts: Flow<List<com.salman.gpamanager.domain.model.RememberedAccount>> = context.dataStore.data.map { prefs ->
@@ -48,7 +54,8 @@ class UserPreferencesDataStore(private val context: Context) {
             themeMode = theme,
             useDynamicColors = prefs[Keys.USE_DYNAMIC_COLORS] ?: false,
             gpaDecimalPlaces = (prefs[Keys.GPA_DECIMAL_PLACES] ?: 2).coerceIn(2, 3),
-            compactDashboard = prefs[Keys.COMPACT_DASHBOARD] ?: false
+            compactDashboard = prefs[Keys.COMPACT_DASHBOARD] ?: false,
+            assistantFabYRatio = prefs[Keys.ASSISTANT_FAB_Y_RATIO] ?: 0.78f
         )
     }
 
@@ -119,6 +126,18 @@ class UserPreferencesDataStore(private val context: Context) {
     suspend fun setCompactDashboard(compact: Boolean) {
         context.dataStore.edit { prefs ->
             prefs[Keys.COMPACT_DASHBOARD] = compact
+        }
+    }
+
+    suspend fun setAssistantFabYRatio(ratio: Float) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.ASSISTANT_FAB_Y_RATIO] = ratio.coerceIn(0.1f, 0.9f)
+        }
+    }
+
+    suspend fun setHasSeenAssistantGuide(seen: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.HAS_SEEN_ASSISTANT_GUIDE] = seen
         }
     }
 }

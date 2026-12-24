@@ -21,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.TrendingDown
 import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.AutoGraph
 import androidx.compose.material.icons.rounded.Book
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -33,6 +34,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -80,7 +82,7 @@ fun DashboardScreen(
     onGuestRegisterClick: (() -> Unit)? = null
 ) {
     val decimals = preferences.gpaDecimalPlaces
-    var selectedChart by remember { mutableStateOf(DashboardChartType.SEMESTER_GPA) }
+    var selectedChart by remember(user.id) { mutableStateOf(DashboardChartType.SEMESTER_GPA) }
     val allSubjectsWithSem = remember(semesters) {
         semesters.flatMap { summary ->
             summary.subjects.map { subject ->
@@ -131,7 +133,7 @@ fun DashboardScreen(
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                     )
                 }
             }
@@ -173,10 +175,10 @@ fun DashboardScreen(
             }
         }
 
-        // Prominent CGPA Hero Card
+        // Prominent CGPA Hero Card (Task 3 Redesign)
         item {
             Card(
-                shape = RoundedCornerShape(24.dp),
+                shape = RoundedCornerShape(22.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
                 modifier = Modifier.fillMaxWidth()
@@ -187,73 +189,107 @@ fun DashboardScreen(
                         .background(
                             Brush.horizontalGradient(
                                 colors = listOf(
-                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
-                                    MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.35f)
+                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
+                                    MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.3f)
                                 )
                             )
                         )
-                        .padding(18.dp)
+                        .padding(14.dp)
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(18.dp)
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
+                            // Left: Animated Ring
                             CircularGpaGauge(
                                 gpa = overview.currentCgpa,
                                 decimalPlaces = decimals
                             )
+
+                            // Right: CGPA header, % chip and 2x2 grid
                             Column(
                                 modifier = Modifier.weight(1f),
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Text(
-                                    text = "Current Overall CGPA",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    text = if (overview.currentCgpa != null) {
-                                        "Credit-weighted across ${overview.totalCompletedSemesters} completed semester(s)"
-                                    } else if (overview.provisionalCgpa != null) {
-                                        "Provisional CGPA: ${GpaCalculator.formatGpa(overview.provisionalCgpa, decimals)} (results pending)"
-                                    } else {
-                                        "Add a semester and enter subject marks to calculate your CGPA"
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "CGPA",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1
+                                    )
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.primaryContainer,
+                                        shape = RoundedCornerShape(8.dp)
+                                    ) {
+                                        Text(
+                                            text = GpaCalculator.formatPercentage(overview.overallPercentage),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                        )
+                                    }
+                                }
+
+                                // 2x2 Grid of Mini Stat Tiles
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
                                     MiniStatPill(
-                                        label = "Overall %",
-                                        value = GpaCalculator.formatPercentage(overview.overallPercentage)
+                                        label = "Credits",
+                                        value = GpaCalculator.formatMarks(overview.completedCreditHours),
+                                        modifier = Modifier.weight(1f)
                                     )
                                     MiniStatPill(
                                         label = "Latest Sem",
-                                        value = GpaCalculator.formatGpa(overview.latestSemesterGpa, decimals)
+                                        value = GpaCalculator.formatGpa(overview.latestSemesterGpa, decimals),
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    MiniStatPill(
+                                        label = "Semesters",
+                                        value = "${overview.countedSemestersCount}/${overview.totalSemesters}",
+                                        modifier = Modifier.weight(1f)
                                     )
                                     MiniStatPill(
-                                        label = "Credits",
-                                        value = GpaCalculator.formatMarks(overview.completedCreditHours)
+                                        label = "Subjects",
+                                        value = "${overview.gradedSubjects}/${overview.totalSubjects}",
+                                        modifier = Modifier.weight(1f)
                                     )
                                 }
                             }
                         }
 
-                        // Target CGPA progress indicator
+                        // Target CGPA progress bar
                         val cgpaVal = overview.currentCgpa ?: 0.0
                         val target = goalConfig.targetCgpa.coerceIn(0.1, 4.0)
                         val progress = (cgpaVal / target).toFloat().coerceIn(0f, 1f)
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
                                     text = "Goal Progress (Target ${GpaCalculator.formatGpa(target, decimals)})",
                                     style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Medium
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false)
                                 )
                                 Text(
                                     text = "${(progress * 100).toInt()}%",
@@ -266,8 +302,8 @@ fun DashboardScreen(
                                 progress = { progress },
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(7.dp)
-                                    .clip(RoundedCornerShape(4.dp))
+                                    .height(6.dp)
+                                    .clip(RoundedCornerShape(3.dp))
                             )
                         }
                     }
@@ -382,7 +418,18 @@ fun DashboardScreen(
             }
         }
 
-        // Dynamic Interactive Performance Graphs
+        // 3. Semester Overview Table Card (Task 2)
+        if (semesters.isNotEmpty()) {
+            item {
+                SemesterOverviewTableCard(
+                    semesters = semesters,
+                    overview = overview,
+                    decimalPlaces = decimals
+                )
+            }
+        }
+
+        // 4. Dynamic Interactive Performance Graphs
         item {
             Card(
                 shape = RoundedCornerShape(22.dp),
@@ -456,17 +503,6 @@ fun DashboardScreen(
             }
         }
 
-        // Semester Overview Table Card (Task 6)
-        if (semesters.isNotEmpty()) {
-            item {
-                SemesterOverviewTableCard(
-                    semesters = semesters,
-                    overview = overview,
-                    decimalPlaces = decimals
-                )
-            }
-        }
-
         // Subjects Needing Improvement Section (Phase 5: <70% subjects)
         item {
             HighlightSubjectsSection(
@@ -496,21 +532,34 @@ fun DashboardScreen(
 }
 
 @Composable
-private fun MiniStatPill(label: String, value: String) {
+private fun MiniStatPill(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier
+) {
     Surface(
         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
-        shape = RoundedCornerShape(10.dp)
+        shape = RoundedCornerShape(8.dp),
+        modifier = modifier
     ) {
-        Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
+        Column(
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
             Text(
                 text = value,
                 style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                softWrap = false
             )
         }
     }
@@ -695,84 +744,114 @@ private fun SemesterOverviewTableCard(
     decimalPlaces: Int
 ) {
     Card(
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text(
-                text = "Semester Overview Table",
+                text = "Semester Overview",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold
             )
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    // Header Row
-                    Row(
-                        modifier = Modifier
-                            .background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(8.dp))
-                            .padding(vertical = 8.dp, horizontal = 10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Text("Semester", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, modifier = Modifier.width(100.dp))
-                        Text("Credits", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, modifier = Modifier.width(65.dp))
-                        Text("Min GPA", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, modifier = Modifier.width(65.dp))
-                        Text("Max GPA", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, modifier = Modifier.width(65.dp))
-                        Text("Sem GPA", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, modifier = Modifier.width(75.dp))
-                    }
+                // Header Row (Fits screen completely, no horizontal scrolling)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(8.dp))
+                        .padding(vertical = 6.dp, horizontal = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Sem", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1.8f))
+                    Text("CH", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1.0f))
+                    Text("Min", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1.1f))
+                    Text("Max", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1.1f))
+                    Text("GPA", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1.2f))
+                }
 
-                    semesters.forEachIndexed { index, semSummary ->
-                        val graded = semSummary.subjects.filter { it.hasCompleteResult }
-                        val minGpa = graded.minOfOrNull { it.calculatedGpa }
-                        val maxGpa = graded.maxOfOrNull { it.calculatedGpa }
-                        val semGpa = semSummary.officialGpa ?: semSummary.provisionalGpa
-                        val bg = if (index % 2 == 0) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.6f)
-
-                        Row(
-                            modifier = Modifier
-                                .background(bg, RoundedCornerShape(6.dp))
-                                .padding(vertical = 8.dp, horizontal = 10.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(semSummary.semester.name, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(100.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(GpaCalculator.formatMarks(semSummary.totalCreditHours), style = MaterialTheme.typography.bodySmall, modifier = Modifier.width(65.dp))
-                            Text(if (minGpa != null) GpaCalculator.formatGpa(minGpa, decimalPlaces) else "--", style = MaterialTheme.typography.bodySmall, modifier = Modifier.width(65.dp))
-                            Text(if (maxGpa != null) GpaCalculator.formatGpa(maxGpa, decimalPlaces) else "--", style = MaterialTheme.typography.bodySmall, modifier = Modifier.width(65.dp))
-                            Text(GpaCalculator.formatGpa(semGpa, decimalPlaces), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, modifier = Modifier.width(75.dp))
-                        }
-                    }
-
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-
-                    // Final Total / CGPA Row
-                    val allGraded = semesters.flatMap { it.subjects }.filter { it.hasCompleteResult }
-                    val overallMin = allGraded.minOfOrNull { it.calculatedGpa }
-                    val overallMax = allGraded.maxOfOrNull { it.calculatedGpa }
-                    val cgpa = overview.currentCgpa ?: overview.provisionalCgpa
+                semesters.forEachIndexed { index, semSummary ->
+                    val isCounted = semSummary.semester.countInCgpa
+                    val graded = semSummary.subjects.filter { it.hasCompleteResult }
+                    val minGpa = graded.minOfOrNull { it.calculatedGpa }
+                    val maxGpa = graded.maxOfOrNull { it.calculatedGpa }
+                    val semGpa = semSummary.officialGpa ?: semSummary.provisionalGpa
+                    val bg = if (index % 2 == 0) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.5f)
+                    val alpha = if (isCounted) 1.0f else 0.45f
 
                     Row(
                         modifier = Modifier
-                            .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
-                            .padding(vertical = 8.dp, horizontal = 10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            .fillMaxWidth()
+                            .background(bg, RoundedCornerShape(6.dp))
+                            .padding(vertical = 6.dp, horizontal = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Total / CGPA", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, modifier = Modifier.width(100.dp))
-                        Text(GpaCalculator.formatMarks(overview.completedCreditHours), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, modifier = Modifier.width(65.dp))
-                        Text(if (overallMin != null) GpaCalculator.formatGpa(overallMin, decimalPlaces) else "--", style = MaterialTheme.typography.bodySmall, modifier = Modifier.width(65.dp))
-                        Text(if (overallMax != null) GpaCalculator.formatGpa(overallMax, decimalPlaces) else "--", style = MaterialTheme.typography.bodySmall, modifier = Modifier.width(65.dp))
-                        Text(GpaCalculator.formatGpa(cgpa, decimalPlaces), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, modifier = Modifier.width(75.dp))
+                        Text(
+                            text = semSummary.semester.name,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1.8f)
+                        )
+                        Text(
+                            text = GpaCalculator.formatMarks(semSummary.totalCreditHours),
+                            style = MaterialTheme.typography.bodySmall.copy(color = MaterialTheme.colorScheme.onSurface.copy(alpha = alpha)),
+                            maxLines = 1,
+                            modifier = Modifier.weight(1.0f)
+                        )
+                        Text(
+                            text = if (minGpa != null) GpaCalculator.formatGpa(minGpa, decimalPlaces) else "--",
+                            style = MaterialTheme.typography.bodySmall.copy(color = MaterialTheme.colorScheme.onSurface.copy(alpha = alpha)),
+                            maxLines = 1,
+                            modifier = Modifier.weight(1.1f)
+                        )
+                        Text(
+                            text = if (maxGpa != null) GpaCalculator.formatGpa(maxGpa, decimalPlaces) else "--",
+                            style = MaterialTheme.typography.bodySmall.copy(color = MaterialTheme.colorScheme.onSurface.copy(alpha = alpha)),
+                            maxLines = 1,
+                            modifier = Modifier.weight(1.1f)
+                        )
+                        Text(
+                            text = GpaCalculator.formatGpa(semGpa, decimalPlaces),
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Bold,
+                            color = if (isCounted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f),
+                            maxLines = 1,
+                            modifier = Modifier.weight(1.2f)
+                        )
                     }
+                }
+
+                HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp))
+
+                // Final Total / CGPA Row (Excludes not-counted semesters)
+                val countedSemesters = semesters.filter { it.semester.countInCgpa }
+                val countedGraded = countedSemesters.flatMap { it.subjects }.filter { it.hasCompleteResult }
+                val overallMin = countedGraded.minOfOrNull { it.calculatedGpa }
+                val overallMax = countedGraded.maxOfOrNull { it.calculatedGpa }
+                val cgpa = overview.currentCgpa ?: overview.provisionalCgpa
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f), RoundedCornerShape(8.dp))
+                        .padding(vertical = 6.dp, horizontal = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Total / CGPA", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1.8f))
+                    Text(GpaCalculator.formatMarks(overview.completedCreditHours), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.weight(1.0f))
+                    Text(if (overallMin != null) GpaCalculator.formatGpa(overallMin, decimalPlaces) else "--", style = MaterialTheme.typography.labelSmall, maxLines = 1, modifier = Modifier.weight(1.1f))
+                    Text(if (overallMax != null) GpaCalculator.formatGpa(overallMax, decimalPlaces) else "--", style = MaterialTheme.typography.labelSmall, maxLines = 1, modifier = Modifier.weight(1.1f))
+                    Text(GpaCalculator.formatGpa(cgpa, decimalPlaces), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, maxLines = 1, modifier = Modifier.weight(1.2f))
                 }
             }
         }

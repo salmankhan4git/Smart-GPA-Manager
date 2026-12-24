@@ -14,15 +14,7 @@ import com.salman.gpamanager.domain.model.WhatIfComparisonResult
 import java.util.Locale
 import kotlin.math.roundToInt
 
-/**
- * Pure Kotlin GPA & CGPA calculation engine implementing the exact university grading formula:
- * =IFERROR(IFS(F11>=85,4,F11=84,3.9,F11=83,3.8,F11=82,3.7,F11=81,3.6,F11=80,3.5,F11=79,3.4,
- *   F11=78,3.33,F11=77,3.2,F11=76,3.17,F11=75,3.08,F11=74,3,F11=73,2.92,F11=72,2.83,
- *   F11=71,2.75,F11=70,2.67,F11=69,2.58,F11=68,2.5,F11=67,2.42,F11=66,2.33,F11=65,2.25,
- *   F11=64,2.217,F11=63,2.08,F11=62,2,F11=61,1.92,F11=60,1.83,F11=59,1.75,F11=58,1.67,
- *   F11=57,1.58,F11=56,1.5,F11=55,1.42,F11=54,1.33,F11=53,1.25,F11=52,1.17,F11=51,1.08,
- *   F11=50,1,F11<50,0),0)
- */
+
 object GpaCalculator {
 
     private val exactScoreGpaMap: Map<Int, Double> = mapOf(
@@ -405,6 +397,7 @@ object GpaCalculator {
             calculateSubjectGpa(it.estimatedMarks, it.maxMarks, customScale) * it.creditHours
         }
         val estSemesterGpa = if (hypCredits > 0.0) hypQualityPoints / hypCredits else 0.0
+        val estPct = if (hypCredits > 0.0) valid.sumOf { (it.estimatedMarks / it.maxMarks) * 100.0 * it.creditHours } / hypCredits else null
 
         val combinedCredits = currentCredits + hypCredits
         val combinedQualityPoints = currentQualityPoints + hypQualityPoints
@@ -415,7 +408,8 @@ object GpaCalculator {
             estimatedSemesterGpa = estSemesterGpa,
             estimatedNewCgpa = estNewCgpa,
             hypotheticalCredits = hypCredits,
-            cgpaDelta = estNewCgpa - currentCgpa
+            cgpaDelta = estNewCgpa - currentCgpa,
+            estimatedPercentage = estPct
         )
     }
 

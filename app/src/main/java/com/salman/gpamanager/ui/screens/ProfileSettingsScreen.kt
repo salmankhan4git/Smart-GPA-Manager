@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -94,8 +96,6 @@ fun ProfileSettingsScreen(
     onGpaDecimalsChange: (Int) -> Unit,
     onSyncCloudNow: () -> Unit,
     onRestoreCloudNow: () -> Unit,
-    onVerifyPin: suspend (String) -> Boolean,
-    onUpdatePin: (newPin: String, onDone: (String?) -> Unit) -> Unit,
     onSaveGpaScale: (List<GpaScaleEntry>?) -> Unit,
     onResetGpaScale: () -> Unit,
     onCreateSnapshot: (label: String) -> Unit,
@@ -111,19 +111,19 @@ fun ProfileSettingsScreen(
     val dateFormat = remember { SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.US) }
     val scope = rememberCoroutineScope()
 
-    var showEditProfileDialog by remember { mutableStateOf(false) }
-    var showChangePasswordDialog by remember { mutableStateOf(false) }
+    var showEditProfileDialog by remember(user.id) { mutableStateOf(false) }
+    var showChangePasswordDialog by remember(user.id) { mutableStateOf(false) }
 
     // Phase 4: Hidden GPA Scale Editor triggered by 7 taps
-    var versionTapCount by remember { mutableIntStateOf(0) }
-    var showPinPromptDialog by remember { mutableStateOf(false) }
-    var scalePinInput by remember { mutableStateOf("") }
-    var pinErrorMsg by remember { mutableStateOf<String?>(null) }
-    var showGpaScaleEditor by remember { mutableStateOf(false) }
-    var showResetScaleConfirmDialog by remember { mutableStateOf(false) }
+    var versionTapCount by remember(user.id) { mutableIntStateOf(0) }
+    var showPinPromptDialog by remember(user.id) { mutableStateOf(false) }
+    var scalePinInput by remember(user.id) { mutableStateOf("") }
+    var pinErrorMsg by remember(user.id) { mutableStateOf<String?>(null) }
+    var showGpaScaleEditor by remember(user.id) { mutableStateOf(false) }
+    var showResetScaleConfirmDialog by remember(user.id) { mutableStateOf(false) }
 
     // Phase 7: Collapsed Advanced Section
-    var showAdvancedSection by remember { mutableStateOf(false) }
+    var showAdvancedSection by remember(user.id) { mutableStateOf(false) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -423,13 +423,9 @@ fun ProfileSettingsScreen(
                                     fontWeight = FontWeight.SemiBold
                                 )
                                 TextButton(
-                                    onClick = {
-                                        scalePinInput = ""
-                                        pinErrorMsg = null
-                                        showPinPromptDialog = true
-                                    }
+                                    onClick = { showGpaScaleEditor = true }
                                 ) {
-                                    Text("Edit Scale (PIN)", style = MaterialTheme.typography.labelSmall)
+                                    Text("GPA Scale", style = MaterialTheme.typography.labelSmall)
                                 }
                             }
 
@@ -450,10 +446,10 @@ fun ProfileSettingsScreen(
 
         // Version, Invite Friends & Direct Feedback (Task 9 & 10)
         item {
-            var showFeedbackDialog by remember { mutableStateOf(false) }
-            var feedbackComment by remember { mutableStateOf("") }
-            var isSendingFeedback by remember { mutableStateOf(false) }
-            var feedbackError by remember { mutableStateOf<String?>(null) }
+            var showFeedbackDialog by remember(user.id) { mutableStateOf(false) }
+            var feedbackComment by remember(user.id) { mutableStateOf("") }
+            var isSendingFeedback by remember(user.id) { mutableStateOf(false) }
+            var feedbackError by remember(user.id) { mutableStateOf<String?>(null) }
 
             Column(
                 modifier = Modifier
@@ -691,50 +687,6 @@ fun ProfileSettingsScreen(
         )
     }
 
-    if (showPinPromptDialog) {
-        AlertDialog(
-            onDismissRequest = { showPinPromptDialog = false },
-            title = { Text("GPA Scale Security PIN") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Enter 4-digit security PIN to access the GPA Scale Editor (Default PIN: 2468)")
-                    OutlinedTextField(
-                        value = scalePinInput,
-                        onValueChange = { scalePinInput = it.filter { ch -> ch.isDigit() }.take(6) },
-                        label = { Text("Enter PIN") },
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    if (pinErrorMsg != null) {
-                        Text(text = pinErrorMsg!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                    }
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        scope.launch {
-                            val valid = onVerifyPin(scalePinInput)
-                            if (valid) {
-                                showPinPromptDialog = false
-                                showGpaScaleEditor = true
-                            } else {
-                                pinErrorMsg = "Incorrect PIN."
-                            }
-                        }
-                    }
-                ) {
-                    Text("Enter")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showPinPromptDialog = false }) { Text("Cancel") }
-            }
-        )
-    }
-
     if (showGpaScaleEditor) {
         GpaScaleEditorSheet(
             currentScale = user.gpaScale ?: GpaCalculator.defaultGpaScale(),
@@ -746,13 +698,6 @@ fun ProfileSettingsScreen(
             onResetDefault = {
                 onResetGpaScale()
                 showGpaScaleEditor = false
-            },
-            onUpdatePin = { newPin ->
-                onUpdatePin(newPin) { err ->
-                    if (err == null) {
-                        showGpaScaleEditor = false
-                    }
-                }
             }
         )
     }
@@ -764,11 +709,11 @@ private fun GpaScaleEditorSheet(
     currentScale: List<GpaScaleEntry>,
     onDismiss: () -> Unit,
     onSaveScale: (List<GpaScaleEntry>) -> Unit,
-    onResetDefault: () -> Unit,
-    onUpdatePin: (newPin: String) -> Unit
+    onResetDefault: () -> Unit
 ) {
     var entries by remember { mutableStateOf(currentScale.sortedByDescending { it.minMarks }) }
-    var showChangePinDialog by remember { mutableStateOf(false) }
+    var validationError by remember { mutableStateOf<String?>(null) }
+    var showResetConfirmDialog by remember { mutableStateOf(false) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -777,8 +722,8 @@ private fun GpaScaleEditorSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -786,76 +731,176 @@ private fun GpaScaleEditorSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(text = "GPA Scale Editor", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                TextButton(onClick = { showChangePinDialog = true }) {
-                    Text("Change PIN")
-                }
-            }
-
-            Text("Per-user grading scale. Recalculates all GPA/CGPA across subjects.", style = MaterialTheme.typography.bodySmall)
-
-            LazyColumn(modifier = Modifier.height(280.dp)) {
-                items(entries) { entry ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 4.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(">= ${entry.minMarks}%", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                        Text("${entry.gpa} GPA (${entry.gradeLetter})", style = MaterialTheme.typography.bodyMedium)
-                    }
-                    HorizontalDivider()
-                }
-            }
-
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(
-                    onClick = onResetDefault,
-                    modifier = Modifier.weight(1f)
-                ) {
+                TextButton(onClick = { showResetConfirmDialog = true }) {
                     Text("Reset Default")
                 }
+            }
+
+            Text(
+                text = "Edit grading scale thresholds, GPA values, and letter grades. Recalculates all grades automatically.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            if (validationError != null) {
+                Surface(
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = validationError!!,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(8.dp)
+                    )
+                }
+            }
+
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(280.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                itemsIndexed(entries) { index, entry ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedTextField(
+                            value = entry.minMarks.toString(),
+                            onValueChange = { str ->
+                                val v = (str.toIntOrNull() ?: 0).coerceIn(0, 100)
+                                val updated = entries.toMutableList()
+                                updated[index] = entry.copy(minMarks = v)
+                                entries = updated
+                                validationError = null
+                            },
+                            label = { Text("Min %") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.weight(1f)
+                        )
+
+                        OutlinedTextField(
+                            value = entry.gpa.toString(),
+                            onValueChange = { str ->
+                                val v = (str.toDoubleOrNull() ?: 0.0).coerceAtLeast(0.0)
+                                val updated = entries.toMutableList()
+                                updated[index] = entry.copy(gpa = v)
+                                entries = updated
+                                validationError = null
+                            },
+                            label = { Text("GPA") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.weight(1f)
+                        )
+
+                        OutlinedTextField(
+                            value = entry.gradeLetter,
+                            onValueChange = { str ->
+                                val updated = entries.toMutableList()
+                                updated[index] = entry.copy(gradeLetter = str.trim().uppercase())
+                                entries = updated
+                                validationError = null
+                            },
+                            label = { Text("Grade") },
+                            singleLine = true,
+                            modifier = Modifier.weight(0.9f)
+                        )
+
+                        IconButton(
+                            onClick = {
+                                if (entries.size > 1) {
+                                    val updated = entries.toMutableList()
+                                    updated.removeAt(index)
+                                    entries = updated
+                                } else {
+                                    validationError = "Scale must contain at least one row."
+                                }
+                            },
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            Icon(Icons.Rounded.Delete, contentDescription = "Delete Row", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
+            }
+
+            OutlinedButton(
+                onClick = {
+                    val lowestMin = ((entries.minOfOrNull { it.minMarks } ?: 50) - 5).coerceAtLeast(0)
+                    entries = entries + GpaScaleEntry(minMarks = lowestMin, gpa = 1.0, gradeLetter = "D")
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("Add Scale Row")
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Cancel")
+                }
+
                 Button(
-                    onClick = { onSaveScale(entries) },
+                    onClick = {
+                        val minMarksList = entries.map { it.minMarks }
+                        if (minMarksList.distinct().size != minMarksList.size) {
+                            validationError = "Duplicate minimum marks threshold found."
+                            return@Button
+                        }
+                        if (entries.any { it.minMarks < 0 || it.minMarks > 100 }) {
+                            validationError = "Marks threshold must be between 0 and 100."
+                            return@Button
+                        }
+                        if (entries.any { it.gpa < 0.0 }) {
+                            validationError = "GPA cannot be negative."
+                            return@Button
+                        }
+                        if (entries.any { it.gradeLetter.isBlank() }) {
+                            validationError = "Grade letter required for all rows."
+                            return@Button
+                        }
+                        val sorted = entries.sortedByDescending { it.minMarks }
+                        onSaveScale(sorted)
+                    },
                     modifier = Modifier.weight(1f)
                 ) {
                     Text("Save Scale")
                 }
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(16.dp))
         }
     }
 
-    if (showChangePinDialog) {
-        var newPin by remember { mutableStateOf("") }
+    if (showResetConfirmDialog) {
         AlertDialog(
-            onDismissRequest = { showChangePinDialog = false },
-            title = { Text("Set New Security PIN") },
-            text = {
-                OutlinedTextField(
-                    value = newPin,
-                    onValueChange = { newPin = it.filter { ch -> ch.isDigit() }.take(6) },
-                    label = { Text("New 4-digit PIN") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                    modifier = Modifier.fillMaxWidth()
-                )
-            },
+            onDismissRequest = { showResetConfirmDialog = false },
+            title = { Text("Reset GPA Scale?") },
+            text = { Text("Reset to default formula? All subject GPAs will be recalculated.") },
             confirmButton = {
                 Button(
                     onClick = {
-                        if (newPin.length >= 4) {
-                            onUpdatePin(newPin)
-                            showChangePinDialog = false
-                        }
+                        onResetDefault()
+                        showResetConfirmDialog = false
                     }
                 ) {
-                    Text("Set PIN")
+                    Text("Reset")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showChangePinDialog = false }) { Text("Cancel") }
+                TextButton(onClick = { showResetConfirmDialog = false }) { Text("Cancel") }
             }
         )
     }

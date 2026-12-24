@@ -34,6 +34,7 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -78,10 +79,10 @@ fun GpaGoalsScreen(
         mutableStateOf(GpaCalculator.formatMarks(goalConfig.plannedUpcomingCredits))
     }
 
-    var activeScenarioTab by remember { mutableIntStateOf(0) }
-    var newSubName by remember { mutableStateOf("") }
-    var newSubCredits by remember { mutableStateOf("3") }
-    var newSubMarks by remember { mutableStateOf("82") }
+    var activeScenarioTab by remember(goalConfig.userId) { mutableIntStateOf(0) }
+    var newSubName by remember(goalConfig.userId) { mutableStateOf("") }
+    var newSubCredits by remember(goalConfig.userId) { mutableStateOf("3") }
+    var newSubMarks by remember(goalConfig.userId) { mutableStateOf("82") }
 
     val targetCgpaVal = (targetCgpaText.toDoubleOrNull() ?: goalConfig.targetCgpa).coerceIn(0.0, 4.0)
     val targetNextVal = (targetNextText.toDoubleOrNull() ?: goalConfig.targetNextSemesterGpa).coerceIn(0.0, 4.0)
@@ -442,16 +443,22 @@ private fun ScenarioSummaryBox(
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Text(
-                text = title,
+                text = "Estimated $title",
                 style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
             Text(
-                text = "Sem GPA: ${GpaCalculator.formatGpa(result.estimatedSemesterGpa, decimalPlaces)}",
+                text = "Marks: ${GpaCalculator.formatPercentage(result.estimatedPercentage)}",
                 style = MaterialTheme.typography.bodySmall
             )
             Text(
-                text = "New CGPA: ${GpaCalculator.formatGpa(result.estimatedNewCgpa, decimalPlaces)}",
+                text = "GPA: ${GpaCalculator.formatGpa(result.estimatedSemesterGpa, decimalPlaces)}",
+                style = MaterialTheme.typography.bodySmall
+            )
+            Text(
+                text = "CGPA: ${GpaCalculator.formatGpa(result.estimatedNewCgpa, decimalPlaces)}",
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary

@@ -65,11 +65,11 @@ enum class DashboardChartType(val label: String) {
 fun getCgpaRingColor(gpa: Double?): Color {
     if (gpa == null || gpa.isNaN()) return Color(0xFF9E9E9E)
     return when {
-        gpa < 2.0 -> Color(0xFFD32F2F)
+        gpa < 2.0 -> Color(0xFFFF0000)
         gpa < 2.5 -> Color(0xFFF57C00)
         gpa < 3.0 -> Color(0xFFFBC02D)
         gpa < 3.5 -> Color(0xFF7CB342)
-        else -> Color(0xFF2E7D32)
+        else -> Color(0xFF00FF00)
     }
 }
 

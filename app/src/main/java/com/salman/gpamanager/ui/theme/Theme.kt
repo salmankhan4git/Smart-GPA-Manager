@@ -26,13 +26,13 @@ private val DarkColorScheme = darkColorScheme(
     tertiaryContainer = DarkTertiaryContainer,
     onTertiaryContainer = DarkOnTertiaryContainer,
     background = DarkBackground,
-    onBackground = Color(0xFFF1F5F9),
+    onBackground = Color(0xFFE3E3E6),
     surface = DarkSurface,
-    onSurface = Color(0xFFF1F5F9),
+    onSurface = Color(0xFFE3E3E6),
     surfaceVariant = DarkSurfaceVariant,
-    onSurfaceVariant = Color(0xFF94A3B8),
-    surfaceContainer = Color(0xFF162032),
-    surfaceContainerHigh = Color(0xFF1E293B),
+    onSurfaceVariant = Color(0xFFA9ABB0),
+    surfaceContainer = Color(0xFF2B2C31),
+    surfaceContainerHigh = Color(0xFF303136),
     outline = DarkOutline
 )
 

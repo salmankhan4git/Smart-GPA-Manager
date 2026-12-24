@@ -24,13 +24,17 @@ import com.salman.gpamanager.domain.model.SubjectSortOption
 import com.salman.gpamanager.domain.model.UserPreferencesState
 import com.salman.gpamanager.domain.model.UserProfile
 import com.salman.gpamanager.worker.AcademicReminderScheduler
+import android.util.Log
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -38,6 +42,8 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.util.UUID
 
@@ -105,7 +111,76 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         viewModelScope.launch {
+            repository.activeUserIdFlow.collect { uid ->
+                if (uid != currentSessionUserId) {
+                    clearAllPerUserSessionData(uid)
+                }
+            }
+        }
+        viewModelScope.launch {
             repository.restoreSessionOnStartup()
+        }
+    }
+
+    private val sessionAssistantMessages = mutableMapOf<Long, MutableList<com.salman.gpamanager.ui.screens.AssistantChatMessage>>()
+    private var currentSessionUserId: Long? = null
+
+    private fun createInitialGreetingMessages(): List<com.salman.gpamanager.ui.screens.AssistantChatMessage> {
+        return listOf(
+            com.salman.gpamanager.ui.screens.AssistantChatMessage(
+                isUser = false,
+                text = "Hello! I am your Academic Assistant. Ask me anything about your marks, GPA, or subjects in English or Roman Urdu."
+            )
+        )
+    }
+
+    private val assistantExceptionHandler = CoroutineExceptionHandler { _, throwable ->
+        Log.e("Assistant", "Uncaught exception in assistant coroutine scope", throwable)
+        viewModelScope.launch {
+            postAssistantReply("An unexpected error occurred. Please try again.")
+        }
+    }
+
+    private val _isThinking = MutableStateFlow(false)
+    val isThinking: StateFlow<Boolean> = _isThinking.asStateFlow()
+
+    private var assistantJob: Job? = null
+
+    private val _assistantMessages = MutableStateFlow<List<com.salman.gpamanager.ui.screens.AssistantChatMessage>>(
+        createInitialGreetingMessages()
+    )
+    val assistantMessages = _assistantMessages.asStateFlow()
+
+    fun clearAllPerUserSessionData(newUserId: Long? = null) {
+        currentSessionUserId = newUserId
+        sessionAssistantMessages.clear()
+        com.salman.gpamanager.domain.assistant.AssistantEngine.clearState()
+        com.salman.gpamanager.domain.assistant.UndoManager.clear()
+        _assistantMessages.value = if (newUserId != null) {
+            sessionAssistantMessages.getOrPut(newUserId) { createInitialGreetingMessages().toMutableList() }
+        } else {
+            createInitialGreetingMessages()
+        }
+        localUiState.update { ctrl ->
+            ctrl.copy(
+                searchQuery = "",
+                selectedSemesterFilterId = null,
+                collapsedSemesterIds = emptySet(),
+                whatIfA = listOf(
+                    HypotheticalSubject(id = "a1", name = "Projected Course 1", creditHours = 3.0, estimatedMarks = 82.0),
+                    HypotheticalSubject(id = "a2", name = "Projected Course 2", creditHours = 3.0, estimatedMarks = 78.0),
+                    HypotheticalSubject(id = "a3", name = "Projected Course 3", creditHours = 4.0, estimatedMarks = 86.0)
+                ),
+                whatIfB = listOf(
+                    HypotheticalSubject(id = "b1", name = "Stretch Course 1", creditHours = 3.0, estimatedMarks = 88.0),
+                    HypotheticalSubject(id = "b2", name = "Stretch Course 2", creditHours = 3.0, estimatedMarks = 85.0),
+                    HypotheticalSubject(id = "b3", name = "Stretch Course 3", creditHours = 4.0, estimatedMarks = 90.0)
+                ),
+                authError = null,
+                authBusy = false,
+                statusMessage = null,
+                pendingShareIntent = null
+            )
         }
     }
 
@@ -210,6 +285,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             localUiState.update { it.copy(authBusy = true, authError = null) }
             when (val res = repository.loginWithFirebase(email, password)) {
                 is AuthResult.Success -> {
+                    clearAllPerUserSessionData(res.user.id)
                     localUiState.update {
                         it.copy(
                             authBusy = false,
@@ -237,6 +313,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             localUiState.update { it.copy(authBusy = true, authError = null) }
             when (val res = repository.registerWithFirebase(fullName, rollNumber, email, password, currentGuestId)) {
                 is AuthResult.Success -> {
+                    clearAllPerUserSessionData(res.user.id)
                     localUiState.update {
                         it.copy(
                             authBusy = false,
@@ -258,6 +335,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             localUiState.update { it.copy(authBusy = true, authError = null) }
             val guest = repository.enterGuestMode()
+            clearAllPerUserSessionData(guest.id)
             localUiState.update {
                 it.copy(
                     authBusy = false,
@@ -277,9 +355,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun setAssistantFabYRatio(ratio: Float) {
+        viewModelScope.launch {
+            repository.setAssistantFabYRatio(ratio)
+        }
+    }
+
     fun logout() {
         viewModelScope.launch {
             repository.logout()
+            clearAllPerUserSessionData(null)
             localUiState.update {
                 it.copy(
                     selectedSemesterFilterId = null,
@@ -324,11 +409,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun addOneTapSemester() {
-        val uid = uiState.value.activeUser?.id ?: return
+        val user = uiState.value.activeUser ?: return
         viewModelScope.launch {
-            val semId = repository.createDefaultSemester(uid)
+            val semId = repository.createDefaultSemester(user.id)
             triggerDebouncedCloudSync()
-            localUiState.update { it.copy(statusMessage = "New Semester added with 6 subjects!") }
+            val isGuest = user.isGuest
+            val existingCount = uiState.value.semesters.size + 1
+            val msg = if (isGuest) {
+                "Semester $existingCount added with 6 subjects."
+            } else {
+                "Semester $existingCount added."
+            }
+            localUiState.update { it.copy(statusMessage = msg) }
         }
     }
 
@@ -453,23 +545,295 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    // Hidden GPA Scale & PIN
-    suspend fun verifyScalePin(pin: String): Boolean {
-        val uid = uiState.value.activeUser?.id ?: return false
-        return repository.verifyScalePin(uid, pin)
+    // AI Assistant & Action Engine
+    val hasSeenAssistantGuide = repository.hasSeenAssistantGuide.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = false
+    )
+
+    fun setHasSeenAssistantGuide(seen: Boolean) = viewModelScope.launch {
+        repository.setHasSeenAssistantGuide(seen)
     }
 
-    fun updateScalePin(newPin: String, onDone: (String?) -> Unit) {
-        val uid = uiState.value.activeUser?.id ?: return
-        viewModelScope.launch {
-            val res = repository.updateScalePin(uid, newPin)
-            res.fold(
-                onSuccess = { onDone(null) },
-                onFailure = { e -> onDone(e.message ?: "Failed to update PIN.") }
-            )
+    fun sendAssistantQuery(query: String) {
+        val clean = query.trim()
+        if (clean.isBlank() || _isThinking.value) return
+
+        Log.d("Assistant", "Message received: '$clean'")
+
+        val uid = currentSessionUserId ?: uiState.value.activeUser?.id ?: -1L
+        val userMsg = com.salman.gpamanager.ui.screens.AssistantChatMessage(isUser = true, text = clean)
+        val thinkingMsg = com.salman.gpamanager.ui.screens.AssistantChatMessage(
+            id = "thinking_indicator",
+            isUser = false,
+            text = "",
+            isThinking = true
+        )
+
+        val chatList = sessionAssistantMessages.getOrPut(uid) { createInitialGreetingMessages().toMutableList() }
+        chatList.add(userMsg)
+        chatList.add(thinkingMsg)
+        _assistantMessages.value = chatList.toList()
+        _isThinking.value = true
+
+        assistantJob?.cancel()
+        assistantJob = viewModelScope.launch(Dispatchers.Default + assistantExceptionHandler) {
+            try {
+                withTimeout(20_000L) {
+                    processAssistantQueryPipeline(clean, uid)
+                }
+            } catch (e: TimeoutCancellationException) {
+                Log.e("Assistant", "Assistant watchdog timed out (20s)", e)
+                postAssistantReply("Sorry, that took too long. Please try again.")
+            } catch (e: Exception) {
+                Log.e("Assistant", "Error in assistant pipeline", e)
+                postAssistantReply("An error occurred while processing your request. Please try again.")
+            } finally {
+                withContext(Dispatchers.Main) {
+                    val currentList = sessionAssistantMessages.getOrPut(uid) { createInitialGreetingMessages().toMutableList() }
+                    currentList.removeAll { it.isThinking || it.id == "thinking_indicator" }
+                    _assistantMessages.value = currentList.toList()
+                    _isThinking.value = false
+                }
+            }
         }
     }
 
+    private suspend fun processAssistantQueryPipeline(clean: String, uid: Long) {
+        val currentState = uiState.value
+
+        // Check if answering Yes/No to a pending semester creation prompt
+        val lastMsg = _assistantMessages.value.lastOrNull { !it.isUser && !it.isThinking }
+        val pendingCmd = lastMsg?.actionPlan?.pendingCreateAndAddCommand
+        val lowerClean = clean.lowercase(java.util.Locale.US).trim()
+
+        if (pendingCmd is com.salman.gpamanager.domain.assistant.AssistantCommand.AddSubject && (lowerClean == "yes" || lowerClean == "haan" || lowerClean == "create it" || lowerClean == "yep" || lowerClean == "sure")) {
+            val semNum = pendingCmd.targetSemesterNumber ?: (currentState.semesters.maxOfOrNull { it.semester.semesterNumber } ?: 0) + 1
+            val semName = "Semester $semNum"
+            val newSem = com.salman.gpamanager.domain.model.SemesterRecord(
+                userId = uid,
+                name = semName,
+                semesterNumber = semNum
+            )
+            val semOp = com.salman.gpamanager.domain.assistant.ActionOp(
+                type = com.salman.gpamanager.domain.assistant.ActionOpType.ADD,
+                description = "Add $semName (Semester $semNum)",
+                targetType = com.salman.gpamanager.domain.assistant.ActionOp.TargetType.SEMESTER,
+                semesterToInsert = newSem
+            )
+
+            val chVal = pendingCmd.creditHours ?: 3.0
+            val subName = com.salman.gpamanager.domain.assistant.CommandParser.capitalizeSubjectName(pendingCmd.subjectName)
+            val newSub = com.salman.gpamanager.domain.model.SubjectRecord(
+                userId = uid,
+                semesterId = newSem.id,
+                name = subName,
+                creditHours = chVal,
+                entryMode = com.salman.gpamanager.domain.model.MarksEntryMode.DIRECT_TOTAL,
+                directTotalMarks = pendingCmd.directTotalMarks,
+                maxTotalMarks = 100.0,
+                isResultFinalized = true
+            )
+            val evaluated = GpaCalculator.evaluateSubject(newSub)
+            val chNote = if (pendingCmd.creditHours == null) " (CH 3 assumed)" else ""
+            val subOp = com.salman.gpamanager.domain.assistant.ActionOp(
+                type = com.salman.gpamanager.domain.assistant.ActionOpType.ADD,
+                description = "Add $subName to $semName$chNote",
+                targetType = com.salman.gpamanager.domain.assistant.ActionOp.TargetType.SUBJECT,
+                subjectToInsert = evaluated
+            )
+
+            val combinedPlan = com.salman.gpamanager.domain.assistant.ActionPlan(
+                title = "Create $semName and Add $subName",
+                ops = listOf(semOp, subOp)
+            )
+            postAssistantReply("Review proposed actions:", actionPlan = combinedPlan)
+            return
+        }
+
+        if (pendingCmd != null && (lowerClean == "no" || lowerClean == "nahi" || lowerClean == "cancel")) {
+            postAssistantReply("Cancelled creation.")
+            return
+        }
+
+        // Step 1: Command Parsing
+        var actionCommands: List<com.salman.gpamanager.domain.assistant.AssistantCommand> = emptyList()
+        try {
+            actionCommands = com.salman.gpamanager.domain.assistant.CommandParser.parse(clean)
+            Log.d("Assistant", "Parsed commands: $actionCommands")
+        } catch (e: Exception) {
+            Log.e("Assistant", "Error during CommandParser.parse", e)
+        }
+
+        // Step 2: Command Planning
+        if (actionCommands.isNotEmpty()) {
+            try {
+                val plan = com.salman.gpamanager.domain.assistant.CommandPlanner.plan(
+                    commands = actionCommands,
+                    semesters = currentState.semesters,
+                    userId = uid
+                )
+                Log.d("Assistant", "Planner result: $plan")
+
+                if (plan.ops.isNotEmpty() || plan.skippedLines.isNotEmpty() || plan.ambiguityCandidates.isNotEmpty() || plan.ambiguityQuestion != null) {
+                    val previewText = when {
+                        plan.ops.isNotEmpty() -> "Review proposed actions:"
+                        plan.ambiguityQuestion != null -> plan.ambiguityQuestion
+                        else -> "Could not process request."
+                    }
+                    val suggestions = if (plan.ambiguityQuestion != null) listOf("Yes", "No") else emptyList()
+                    postAssistantReply(previewText, actionPlan = plan, suggestions = suggestions)
+                    return
+                }
+            } catch (e: Exception) {
+                Log.e("Assistant", "Error during CommandPlanner.plan", e)
+            }
+        }
+
+        // Step 3: Local Engine Q&A
+        var response: com.salman.gpamanager.domain.assistant.AssistantResponse? = null
+        try {
+            response = com.salman.gpamanager.domain.assistant.AssistantEngine.processQuery(
+                rawQuery = clean,
+                semesters = currentState.semesters,
+                overview = currentState.overview,
+                goalConfig = currentState.goalConfig,
+                decimalPlaces = currentState.preferences.gpaDecimalPlaces
+            )
+            Log.d("Assistant", "Local Engine result: ${response.text}")
+        } catch (e: Exception) {
+            Log.e("Assistant", "Error inside AssistantEngine.processQuery", e)
+        }
+
+        val res = response ?: com.salman.gpamanager.domain.assistant.AssistantResponse(
+            text = "I couldn't understand that. Tap the (i) icon for examples."
+        )
+
+        postAssistantReply(
+            text = res.text,
+            subjectItems = res.subjectItems,
+            suggestions = res.suggestions
+        )
+    }
+
+    private suspend fun postAssistantReply(
+        text: String,
+        actionPlan: com.salman.gpamanager.domain.assistant.ActionPlan? = null,
+        subjectItems: List<com.salman.gpamanager.domain.model.SubjectWithSemesterInfo>? = null,
+        suggestions: List<String> = emptyList()
+    ) {
+        val uid = uiState.value.activeUser?.id ?: currentSessionUserId ?: -1L
+        val assistantMsg = com.salman.gpamanager.ui.screens.AssistantChatMessage(
+            isUser = false,
+            text = text,
+            subjectItems = subjectItems ?: emptyList(),
+            suggestions = suggestions,
+            actionPlan = actionPlan
+        )
+        Log.d("Assistant", "Reply posted: '$text'")
+        withContext(Dispatchers.Main) {
+            val chatList = sessionAssistantMessages.getOrPut(uid) { createInitialGreetingMessages().toMutableList() }
+            chatList.removeAll { it.isThinking || it.id == "thinking_indicator" }
+            chatList.add(assistantMsg)
+            _assistantMessages.value = chatList.toList()
+        }
+    }
+
+    fun applyActionPlan(plan: com.salman.gpamanager.domain.assistant.ActionPlan) {
+        val uid = currentSessionUserId ?: uiState.value.activeUser?.id ?: -1L
+        Log.d("Assistant", "Applying action plan: ${plan.title}")
+        viewModelScope.launch(Dispatchers.IO + assistantExceptionHandler) {
+            try {
+                val undoToken = com.salman.gpamanager.domain.assistant.CommandExecutor.executePlan(
+                    database = app.database,
+                    userId = uid,
+                    plan = plan
+                )
+                com.salman.gpamanager.domain.assistant.UndoManager.pushToken(undoToken)
+
+                triggerDebouncedCloudSync()
+                val msgText = "${plan.ops.size} action(s) applied."
+                Log.d("Assistant", "Executor result: $msgText")
+                localUiState.update { it.copy(statusMessage = msgText) }
+
+                postAssistantReply("Applied ${plan.ops.size} action(s).")
+            } catch (e: Exception) {
+                Log.e("Assistant", "Error executing action plan", e)
+                postAssistantReply("Failed to apply action plan: ${e.message}")
+            }
+        }
+    }
+
+    fun undoLastAction() {
+        val uid = currentSessionUserId ?: uiState.value.activeUser?.id ?: -1L
+        val token = com.salman.gpamanager.domain.assistant.UndoManager.popToken(uid)
+        if (token == null) {
+            localUiState.update { it.copy(statusMessage = "Nothing to undo.") }
+            return
+        }
+        viewModelScope.launch(Dispatchers.IO + assistantExceptionHandler) {
+            try {
+                com.salman.gpamanager.domain.assistant.CommandExecutor.undo(app.database, token)
+                triggerDebouncedCloudSync()
+                Log.d("Assistant", "Undone action: ${token.description}")
+                localUiState.update { it.copy(statusMessage = "Restored previous state.") }
+                postAssistantReply("Undone: ${token.description}. Previous state restored.")
+            } catch (e: Exception) {
+                Log.e("Assistant", "Error undoing last action", e)
+                postAssistantReply("Failed to undo last action: ${e.message}")
+            }
+        }
+    }
+
+    fun clearAssistantChat() {
+        Log.d("Assistant", "Chat cleared by user")
+        assistantJob?.cancel()
+        _isThinking.value = false
+        val uid = currentSessionUserId ?: uiState.value.activeUser?.id ?: -1L
+        sessionAssistantMessages[uid] = createInitialGreetingMessages().toMutableList()
+        _assistantMessages.value = createInitialGreetingMessages()
+    }
+
+    fun parseAndPlanFileImport(uri: Uri, fileName: String?) {
+        val uid = currentSessionUserId ?: uiState.value.activeUser?.id ?: return
+        viewModelScope.launch {
+            val parseRes = com.salman.gpamanager.domain.assistant.FileImportParser.parseUri(app, uri, fileName)
+            if (parseRes.error != null) {
+                localUiState.update { it.copy(statusMessage = parseRes.error) }
+                return@launch
+            }
+
+            val items = parseRes.rows.map { row ->
+                com.salman.gpamanager.domain.assistant.AssistantCommand.BulkAdd.AddSubjectItem(
+                    subjectName = row.subjectName,
+                    creditHours = row.creditHours,
+                    marks = row.marks,
+                    semesterName = row.semesterNameOrNum
+                )
+            }
+            val bulkCmd = com.salman.gpamanager.domain.assistant.AssistantCommand.BulkAdd(items = items)
+            val currentState = uiState.value
+            val plan = com.salman.gpamanager.domain.assistant.CommandPlanner.plan(
+                commands = listOf(bulkCmd),
+                semesters = currentState.semesters,
+                userId = uid
+            )
+
+            val summaryText = "${parseRes.totalRowsRead} row(s) read, ${parseRes.validRowsCount} valid, ${parseRes.problemCount} problem(s)."
+            val chatList = sessionAssistantMessages.getOrPut(uid) { createInitialGreetingMessages().toMutableList() }
+            chatList.add(
+                com.salman.gpamanager.ui.screens.AssistantChatMessage(
+                    isUser = false,
+                    text = "File import preview: $summaryText",
+                    actionPlan = plan.copy(title = "File Import Preview ($summaryText)")
+                )
+            )
+            _assistantMessages.value = chatList.toList()
+        }
+    }
+
+    // GPA Scale (Task 6)
     fun saveGpaScale(entries: List<GpaScaleEntry>?) {
         val uid = uiState.value.activeUser?.id ?: return
         viewModelScope.launch {

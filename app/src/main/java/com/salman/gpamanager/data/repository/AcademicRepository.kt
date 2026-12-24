@@ -70,6 +70,9 @@ class AcademicRepository(
 
     val activeUserIdFlow: Flow<Long?> = preferences.activeUserId
     val preferencesFlow: Flow<UserPreferencesState> = preferences.userPreferences
+    val hasSeenAssistantGuide: Flow<Boolean> = preferences.hasSeenAssistantGuide
+
+    suspend fun setHasSeenAssistantGuide(seen: Boolean) = preferences.setHasSeenAssistantGuide(seen)
 
     val activeUserFlow: Flow<UserProfile?> = activeUserIdFlow.flatMapLatest { userId ->
         if (userId == null) flowOf(null)
@@ -364,6 +367,7 @@ class AcademicRepository(
 
     // One-tap Semester & Subject creation (Phase 2)
     suspend fun createDefaultSemester(userId: Long): Long {
+        val user = userDao.getUserById(userId)
         val existing = academicDao.getSemestersOnce(userId)
         val nextNum = (existing.maxOfOrNull { it.semesterNumber } ?: 0) + 1
         val semId = academicDao.insertSemester(
@@ -373,22 +377,25 @@ class AcademicRepository(
                 semesterNumber = nextNum
             )
         )
-        val customScale = parseGpaScale(userDao.getUserById(userId)?.gpaScaleJson)
-        for (i in 1..6) {
-            val evaluated = GpaCalculator.evaluateSubject(
-                SubjectRecord(
-                    userId = userId,
-                    semesterId = semId,
-                    name = "Subject $i",
-                    creditHours = 3.0,
-                    entryMode = MarksEntryMode.DIRECT_TOTAL,
-                    directTotalMarks = null,
-                    maxTotalMarks = 100.0,
-                    isResultFinalized = true
-                ),
-                customScale
-            )
-            academicDao.insertSubject(evaluated.toEntity())
+        // Guest mode keeps default 6 subjects; logged-in users start empty (Task 5)
+        if (user?.isGuest == true) {
+            val customScale = parseGpaScale(user.gpaScaleJson)
+            for (i in 1..6) {
+                val evaluated = GpaCalculator.evaluateSubject(
+                    SubjectRecord(
+                        userId = userId,
+                        semesterId = semId,
+                        name = "Subject $i",
+                        creditHours = 3.0,
+                        entryMode = MarksEntryMode.DIRECT_TOTAL,
+                        directTotalMarks = null,
+                        maxTotalMarks = 100.0,
+                        isResultFinalized = true
+                    ),
+                    customScale
+                )
+                academicDao.insertSubject(evaluated.toEntity())
+            }
         }
         return semId
     }
@@ -457,29 +464,7 @@ class AcademicRepository(
         )
     }
 
-    // Hidden GPA Scale & PIN (Phase 4)
-    suspend fun verifyScalePin(userId: Long, pin: String): Boolean {
-        val user = userDao.getUserById(userId) ?: return false
-        return if (!user.scalePinHash.isNullOrBlank() && !user.scalePinSalt.isNullOrBlank()) {
-            PasswordHasher.verifyPassword(pin, user.scalePinSalt, user.scalePinHash)
-        } else {
-            val matchesDefault = pin == DEFAULT_SCALE_PIN
-            if (matchesDefault) {
-                val salt = PasswordHasher.generateSalt()
-                val hash = PasswordHasher.hashPassword(DEFAULT_SCALE_PIN, salt)
-                userDao.updateScalePin(userId, hash, salt)
-            }
-            matchesDefault
-        }
-    }
-
-    suspend fun updateScalePin(userId: Long, newPin: String): Result<Unit> = runCatching {
-        require(newPin.length >= 4) { "PIN must be at least 4 digits." }
-        val salt = PasswordHasher.generateSalt()
-        val hash = PasswordHasher.hashPassword(newPin, salt)
-        userDao.updateScalePin(userId, hash, salt)
-    }
-
+    // GPA Scale (Task 6: Direct access without PIN)
     suspend fun saveGpaScale(userId: Long, entries: List<GpaScaleEntry>?) {
         val clean = entries?.sortedByDescending { it.minMarks }
         userDao.updateGpaScale(userId, encodeGpaScale(clean))
@@ -501,6 +486,7 @@ class AcademicRepository(
     suspend fun setUseDynamicColors(enabled: Boolean) = preferences.setUseDynamicColors(enabled)
     suspend fun setGpaDecimalPlaces(places: Int) = preferences.setGpaDecimalPlaces(places)
     suspend fun setCompactDashboard(compact: Boolean) = preferences.setCompactDashboard(compact)
+    suspend fun setAssistantFabYRatio(ratio: Float) = preferences.setAssistantFabYRatio(ratio)
 
     // Backup JSON & Cloud Backup (Phase 7)
     suspend fun exportBackupJson(userId: Long): Result<String> = runCatching {
@@ -613,9 +599,5 @@ class AcademicRepository(
         }
         userDao.updateLastSyncedAt(userId, snap.updatedAtMillis ?: System.currentTimeMillis())
         return Result.success(count)
-    }
-
-    companion object {
-        const val DEFAULT_SCALE_PIN = "2468"
     }
 }

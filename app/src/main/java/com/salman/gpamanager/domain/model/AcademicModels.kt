@@ -205,7 +205,8 @@ data class WhatIfComparisonResult(
     val estimatedSemesterGpa: Double,
     val estimatedNewCgpa: Double,
     val hypotheticalCredits: Double,
-    val cgpaDelta: Double
+    val cgpaDelta: Double,
+    val estimatedPercentage: Double? = null
 )
 
 @Serializable
@@ -213,5 +214,6 @@ data class UserPreferencesState(
     val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
     val useDynamicColors: Boolean = false,
     val gpaDecimalPlaces: Int = 2,
-    val compactDashboard: Boolean = false
+    val compactDashboard: Boolean = false,
+    val assistantFabYRatio: Float = 0.78f
 )

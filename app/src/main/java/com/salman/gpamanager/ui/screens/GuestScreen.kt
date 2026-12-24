@@ -1,9 +1,12 @@
 package com.salman.gpamanager.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -21,16 +24,19 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.AddCircleOutline
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.CheckCircleOutline
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material.icons.rounded.RemoveCircleOutline
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -57,11 +63,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.salman.gpamanager.domain.calculator.GpaCalculator
 import com.salman.gpamanager.domain.model.AcademicOverview
 import com.salman.gpamanager.domain.model.MarksEntryMode
@@ -85,12 +99,12 @@ fun GuestScreen(
     onDeleteSubject: (SubjectRecord) -> Unit,
     onExitGuestMode: () -> Unit
 ) {
-    var editingSemester by remember { mutableStateOf<SemesterRecord?>(null) }
-    var deletingSemester by remember { mutableStateOf<SemesterRecord?>(null) }
-    var deletingSubject by remember { mutableStateOf<SubjectRecord?>(null) }
+    val currentUserId = remember(semesters) { semesters.firstOrNull()?.semester?.userId }
+    var editingSemester by remember(currentUserId) { mutableStateOf<SemesterRecord?>(null) }
+    var deletingSemester by remember(currentUserId) { mutableStateOf<SemesterRecord?>(null) }
+    var deletingSubject by remember(currentUserId) { mutableStateOf<SubjectRecord?>(null) }
 
-    val expandedSemesterMap = remember { mutableStateMapOf<Long, Boolean>() }
-    val expandedSubjectMap = remember { mutableStateMapOf<Long, Boolean>() }
+    val expandedSemesterMap = remember(currentUserId) { mutableStateMapOf<Long, Boolean>() }
 
     Scaffold(
         floatingActionButton = {
@@ -278,12 +292,10 @@ fun GuestScreen(
                         summary = summary,
                         expanded = semExpanded,
                         decimalPlaces = decimalPlaces,
-                        expandedSubjectMap = expandedSubjectMap,
                         onToggleExpand = { expandedSemesterMap[sem.id] = !semExpanded },
                         onEditSemester = { editingSemester = sem },
                         onSaveSemester = onSaveSemester,
                         onDeleteSemester = { deletingSemester = sem },
-                        onAddSubject = { onAddSubject(sem.id) },
                         onSaveSubject = onSaveSubject,
                         onDeleteSubject = { deletingSubject = it }
                     )
@@ -381,12 +393,10 @@ private fun GuestSemesterCard(
     summary: SemesterWithSubjects,
     expanded: Boolean,
     decimalPlaces: Int,
-    expandedSubjectMap: MutableMap<Long, Boolean>,
     onToggleExpand: () -> Unit,
     onEditSemester: () -> Unit,
     onSaveSemester: (SemesterRecord) -> Unit,
     onDeleteSemester: () -> Unit,
-    onAddSubject: () -> Unit,
     onSaveSubject: (SubjectRecord) -> Unit,
     onDeleteSubject: (SubjectRecord) -> Unit
 ) {
@@ -407,24 +417,15 @@ private fun GuestSemesterCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Text(
-                            text = sem.name,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold
-                        )
-                        FilterChip(
-                            selected = sem.countInCgpa,
-                            onClick = { onSaveSemester(sem.copy(countInCgpa = !sem.countInCgpa)) },
-                            label = { Text(if (sem.countInCgpa) "Counted" else "Not counted", style = MaterialTheme.typography.labelSmall) },
-                            modifier = Modifier.height(26.dp)
-                        )
-                    }
+                    Text(
+                        text = sem.name,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                     val semGpaStr = summary.officialGpa ?: summary.provisionalGpa
-                    val countNote = if (sem.countInCgpa) "" else " (Not counted)"
+                    val countNote = if (sem.countInCgpa) "" else " (Excluded)"
                     Text(
                         text = "GPA ${GpaCalculator.formatGpa(semGpaStr, decimalPlaces)} (${GpaCalculator.formatPercentage(summary.percentage)})$countNote • ${GpaCalculator.formatMarks(summary.totalCreditHours)} cr",
                         style = MaterialTheme.typography.labelSmall,
@@ -434,6 +435,17 @@ private fun GuestSemesterCard(
                 }
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
+                        onClick = { onSaveSemester(sem.copy(countInCgpa = !sem.countInCgpa)) },
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (sem.countInCgpa) Icons.Rounded.CheckCircle else Icons.Rounded.CheckCircleOutline,
+                            contentDescription = if (sem.countInCgpa) "Counted in CGPA" else "Excluded from CGPA",
+                            tint = if (sem.countInCgpa) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                     IconButton(onClick = onEditSemester, modifier = Modifier.size(32.dp)) {
                         Icon(Icons.Rounded.Edit, contentDescription = "Rename", modifier = Modifier.size(18.dp))
                     }
@@ -455,34 +467,25 @@ private fun GuestSemesterCard(
 
             AnimatedVisibility(visible = expanded) {
                 Column(
-                    modifier = Modifier.padding(top = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                    modifier = Modifier.padding(top = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
-                    HorizontalDivider()
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp))
 
                     summary.subjects.forEach { subject ->
-                        val subExpanded = expandedSubjectMap[subject.id] ?: false
-                        GuestCompactSubjectRow(
+                        GuestSubjectRow(
                             subject = subject,
                             decimalPlaces = decimalPlaces,
-                            isExpanded = subExpanded,
-                            onToggleExpand = { expandedSubjectMap[subject.id] = !subExpanded },
                             onSaveSubject = onSaveSubject,
                             onDeleteSubject = { onDeleteSubject(subject) }
                         )
                     }
 
-                    OutlinedButton(
-                        onClick = onAddSubject,
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(38.dp)
-                    ) {
-                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Add Subject", style = MaterialTheme.typography.labelMedium)
-                    }
+                    AddGuestSubjectRow(
+                        semesterId = sem.id,
+                        userId = sem.userId,
+                        onSaveSubject = onSaveSubject
+                    )
                 }
             }
         }
@@ -490,147 +493,345 @@ private fun GuestSemesterCard(
 }
 
 @Composable
-private fun GuestCompactSubjectRow(
+private fun GuestMarksTextField(
+    marksValue: Int?,
+    onMarksChanged: (Int?) -> Unit,
+    modifier: Modifier = Modifier,
+    imeAction: ImeAction = ImeAction.Next
+) {
+    var isFocused by remember { mutableStateOf(false) }
+    var textFieldValue by remember(marksValue) {
+        val text = marksValue?.toString() ?: ""
+        mutableStateOf(TextFieldValue(text = text))
+    }
+
+    val textStyle = TextStyle(
+        fontSize = 15.sp,
+        lineHeight = 20.sp,
+        textAlign = TextAlign.Center,
+        color = MaterialTheme.colorScheme.onSurface
+    )
+
+    BasicTextField(
+        value = textFieldValue,
+        onValueChange = { newTfv ->
+            val text = newTfv.text
+            if (text.isEmpty()) {
+                textFieldValue = newTfv
+                onMarksChanged(null)
+            } else if (text.all { it.isDigit() }) {
+                val p = text.toIntOrNull()
+                if (p != null && p in 0..100) {
+                    textFieldValue = newTfv
+                    onMarksChanged(p)
+                }
+            }
+        },
+        modifier = modifier
+            .width(56.dp)
+            .height(36.dp)
+            .onFocusChanged { focusState ->
+                if (focusState.isFocused && !isFocused) {
+                    textFieldValue = textFieldValue.copy(
+                        selection = TextRange(0, textFieldValue.text.length)
+                    )
+                }
+                isFocused = focusState.isFocused
+            },
+        textStyle = textStyle,
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(
+            keyboardType = KeyboardType.Number,
+            imeAction = imeAction
+        ),
+        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+        decorationBox = { innerTextField ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .border(
+                        width = 1.dp,
+                        color = if (isFocused) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                        shape = RoundedCornerShape(8.dp)
+                    )
+                    .background(
+                        color = MaterialTheme.colorScheme.surface,
+                        shape = RoundedCornerShape(8.dp)
+                    )
+                    .padding(horizontal = 4.dp, vertical = 0.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                if (textFieldValue.text.isEmpty()) {
+                    Text(
+                        text = "-",
+                        style = textStyle.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    )
+                }
+                innerTextField()
+            }
+        }
+    )
+}
+
+@Composable
+private fun GuestSubjectRow(
     subject: SubjectRecord,
     decimalPlaces: Int,
-    isExpanded: Boolean,
-    onToggleExpand: () -> Unit,
     onSaveSubject: (SubjectRecord) -> Unit,
     onDeleteSubject: () -> Unit
 ) {
-    val marksVal = (subject.directTotalMarks ?: 75.0).roundToInt().coerceIn(0, 100)
-    var marksInputText by remember(marksVal) { mutableStateOf(marksVal.toString()) }
+    val marksVal = subject.directTotalMarks?.roundToInt()
+    var isEditingName by remember { mutableStateOf(false) }
+    var nameInputText by remember(subject.name) { mutableStateOf(subject.name) }
 
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainer,
-        shape = RoundedCornerShape(12.dp),
-        modifier = Modifier.fillMaxWidth()
+        shape = RoundedCornerShape(10.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(48.dp)
     ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+                .padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            // Main Compact Single Row
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(onClick = onToggleExpand),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                // Name
-                Text(
-                    text = subject.name,
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-
-                // Stepper: - [75] +
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    IconButton(
-                        onClick = {
-                            val newM = (marksVal - 1).coerceIn(0, 100)
-                            onSaveSubject(subject.copy(entryMode = MarksEntryMode.DIRECT_TOTAL, directTotalMarks = newM.toDouble(), maxTotalMarks = 100.0))
-                        },
-                        modifier = Modifier.size(28.dp)
-                    ) {
-                        Icon(Icons.Rounded.RemoveCircleOutline, contentDescription = "-", modifier = Modifier.size(18.dp))
-                    }
-
-                    OutlinedTextField(
-                        value = marksInputText,
-                        onValueChange = { text ->
-                            marksInputText = text
-                            val p = text.toIntOrNull()
-                            if (p != null && p in 0..100) {
-                                onSaveSubject(subject.copy(entryMode = MarksEntryMode.DIRECT_TOTAL, directTotalMarks = p.toDouble(), maxTotalMarks = 100.0))
+            // Subject Name (single line, ellipsis, tap to rename)
+            if (isEditingName) {
+                BasicTextField(
+                    value = nameInputText,
+                    onValueChange = { nameInputText = it },
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodySmall.copy(
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    ),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = {
+                        if (nameInputText.isNotBlank()) {
+                            onSaveSubject(subject.copy(name = nameInputText.trim()))
+                        }
+                        isEditingName = false
+                    }),
+                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(36.dp),
+                    decorationBox = { innerTextField ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .border(1.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(8.dp))
+                                .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(8.dp))
+                                .padding(horizontal = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                                innerTextField()
                             }
-                        },
-                        singleLine = true,
-                        textStyle = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.width(48.dp)
-                    )
-
-                    IconButton(
-                        onClick = {
-                            val newM = (marksVal + 1).coerceIn(0, 100)
-                            onSaveSubject(subject.copy(entryMode = MarksEntryMode.DIRECT_TOTAL, directTotalMarks = newM.toDouble(), maxTotalMarks = 100.0))
-                        },
-                        modifier = Modifier.size(28.dp)
-                    ) {
-                        Icon(Icons.Rounded.AddCircleOutline, contentDescription = "+", modifier = Modifier.size(18.dp))
+                            IconButton(
+                                onClick = {
+                                    if (nameInputText.isNotBlank()) {
+                                        onSaveSubject(subject.copy(name = nameInputText.trim()))
+                                    }
+                                    isEditingName = false
+                                },
+                                modifier = Modifier.size(24.dp)
+                            ) {
+                                Icon(Icons.Rounded.Check, contentDescription = "Done", modifier = Modifier.size(16.dp))
+                            }
+                        }
                     }
-                }
-
-                // CH Chips
-                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    listOf(2.0, 3.0, 4.0).forEach { ch ->
-                        FilterChip(
-                            selected = subject.creditHours == ch,
-                            onClick = {
-                                onSaveSubject(subject.copy(creditHours = ch, entryMode = MarksEntryMode.DIRECT_TOTAL))
-                            },
-                            label = { Text("${ch.toInt()}c", style = MaterialTheme.typography.labelSmall) },
-                            modifier = Modifier.height(28.dp)
-                        )
-                    }
-                }
-
-                // GPA Chip
-                Surface(
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    shape = RoundedCornerShape(8.dp)
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(36.dp),
+                    contentAlignment = Alignment.CenterStart
                 ) {
                     Text(
-                        text = if (subject.hasCompleteResult) GpaCalculator.formatGpa(subject.calculatedGpa, decimalPlaces) else "-",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
-                    )
-                }
-
-                // Delete Icon
-                IconButton(onClick = onDeleteSubject, modifier = Modifier.size(28.dp)) {
-                    Icon(
-                        Icons.Rounded.Delete,
-                        contentDescription = "Delete",
-                        tint = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.size(16.dp)
+                        text = subject.name,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.clickable { isEditingName = true }
                     )
                 }
             }
 
-            // Expanded Slider (Only for the tapped subject row)
-            AnimatedVisibility(visible = isExpanded) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("0", style = MaterialTheme.typography.labelSmall)
-                    Slider(
-                        value = marksVal.toFloat(),
-                        onValueChange = { newVal ->
-                            val round = newVal.roundToInt()
-                            onSaveSubject(subject.copy(entryMode = MarksEntryMode.DIRECT_TOTAL, directTotalMarks = round.toDouble(), maxTotalMarks = 100.0))
-                        },
-                        valueRange = 0f..100f,
-                        steps = 99,
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(horizontal = 6.dp)
+            // Marks field (custom BasicTextField with decorationBox ~56dp wide x 36dp high)
+            GuestMarksTextField(
+                marksValue = marksVal,
+                onMarksChanged = { newMarks ->
+                    onSaveSubject(
+                        subject.copy(
+                            entryMode = MarksEntryMode.DIRECT_TOTAL,
+                            directTotalMarks = newMarks?.toDouble(),
+                            maxTotalMarks = 100.0
+                        )
                     )
-                    Text("100", style = MaterialTheme.typography.labelSmall)
+                },
+                imeAction = ImeAction.Next
+            )
+
+            // Single CH Chip (tapping cycles 2 -> 3 -> 4 -> 2)
+            FilterChip(
+                selected = true,
+                onClick = {
+                    val nextCh = when (subject.creditHours) {
+                        2.0 -> 3.0
+                        3.0 -> 4.0
+                        else -> 2.0
+                    }
+                    onSaveSubject(subject.copy(creditHours = nextCh, entryMode = MarksEntryMode.DIRECT_TOTAL))
+                },
+                label = { Text("CH ${subject.creditHours.toInt()}", style = MaterialTheme.typography.labelSmall) },
+                modifier = Modifier.height(36.dp)
+            )
+
+            // GPA Text (small colored text)
+            val gpaStr = if (subject.hasCompleteResult) GpaCalculator.formatGpa(subject.calculatedGpa, decimalPlaces) else "-"
+            Box(
+                modifier = Modifier
+                    .width(36.dp)
+                    .height(36.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = gpaStr,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.Bold,
+                    color = if (subject.hasCompleteResult) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            // Delete Icon
+            IconButton(
+                onClick = onDeleteSubject,
+                modifier = Modifier.size(36.dp)
+            ) {
+                Icon(
+                    Icons.Rounded.Delete,
+                    contentDescription = "Delete",
+                    tint = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AddGuestSubjectRow(
+    semesterId: Long,
+    userId: Long,
+    onSaveSubject: (SubjectRecord) -> Unit
+) {
+    var subName by remember { mutableStateOf("") }
+    var selectedCh by remember { mutableStateOf(3.0) }
+    var marksVal by remember { mutableStateOf<Int?>(null) }
+    var isNameFocused by remember { mutableStateOf(false) }
+
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = RoundedCornerShape(10.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(48.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+                .padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            BasicTextField(
+                value = subName,
+                onValueChange = { subName = it },
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodySmall.copy(color = MaterialTheme.colorScheme.onSurface),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                modifier = Modifier
+                    .weight(1f)
+                    .height(36.dp)
+                    .onFocusChanged { isNameFocused = it.isFocused },
+                decorationBox = { innerTextField ->
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .border(
+                                1.dp,
+                                if (isNameFocused) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.5f),
+                                RoundedCornerShape(8.dp)
+                            )
+                            .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(8.dp))
+                            .padding(horizontal = 8.dp),
+                        contentAlignment = Alignment.CenterStart
+                    ) {
+                        if (subName.isEmpty()) {
+                            Text(
+                                "Add subject...",
+                                style = MaterialTheme.typography.bodySmall.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            )
+                        }
+                        innerTextField()
+                    }
                 }
+            )
+
+            GuestMarksTextField(
+                marksValue = marksVal,
+                onMarksChanged = { marksVal = it },
+                imeAction = ImeAction.Done
+            )
+
+            FilterChip(
+                selected = true,
+                onClick = {
+                    selectedCh = when (selectedCh) {
+                        2.0 -> 3.0
+                        3.0 -> 4.0
+                        else -> 2.0
+                    }
+                },
+                label = { Text("CH ${selectedCh.toInt()}", style = MaterialTheme.typography.labelSmall) },
+                modifier = Modifier.height(36.dp)
+            )
+
+            IconButton(
+                onClick = {
+                    val nameClean = subName.trim().ifBlank { "Subject" }
+                    val newSub = SubjectRecord(
+                        userId = userId,
+                        semesterId = semesterId,
+                        name = nameClean,
+                        creditHours = selectedCh,
+                        entryMode = MarksEntryMode.DIRECT_TOTAL,
+                        directTotalMarks = marksVal?.toDouble(),
+                        maxTotalMarks = 100.0,
+                        isResultFinalized = true
+                    )
+                    val evaluated = GpaCalculator.evaluateSubject(newSub)
+                    onSaveSubject(evaluated)
+                    subName = ""
+                    marksVal = null
+                },
+                modifier = Modifier.size(36.dp)
+            ) {
+                Icon(
+                    Icons.Rounded.Add,
+                    contentDescription = "Add Subject",
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp)
+                )
             }
         }
     }
