@@ -58,6 +58,13 @@ data class UserProfile(
     val fullName: String,
     val rollNumber: String,
     val gmail: String,
+    val fatherName: String = "",
+    val cnicNumber: String = "",
+    val department: String = "",
+    val session: String = "",
+    val degreeName: String = "",
+    val universityName: String = "",
+    val location: String = "",
     val gpaScale: List<GpaScaleEntry>? = null,
     val lastSyncedAt: Long? = null,
     val createdAt: Long = System.currentTimeMillis()

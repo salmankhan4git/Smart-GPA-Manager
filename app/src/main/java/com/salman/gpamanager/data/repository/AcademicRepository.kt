@@ -349,6 +349,34 @@ class AcademicRepository(
         }
     }
 
+    suspend fun updateExtendedProfile(
+        userId: Long,
+        fullName: String,
+        rollNumber: String,
+        gmail: String,
+        fatherName: String,
+        cnicNumber: String,
+        department: String,
+        session: String,
+        degreeName: String,
+        universityName: String,
+        location: String
+    ): Result<Unit> = runCatching {
+        userDao.updateExtendedProfile(
+            userId,
+            fullName.trim(),
+            rollNumber.trim(),
+            gmail.trim(),
+            fatherName.trim(),
+            cnicNumber.trim(),
+            department.trim(),
+            session.trim(),
+            degreeName.trim(),
+            universityName.trim(),
+            location.trim()
+        )
+    }
+
     suspend fun updatePassword(
         userId: Long,
         currentPassword: String,

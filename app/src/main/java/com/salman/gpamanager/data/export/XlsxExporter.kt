@@ -34,12 +34,13 @@ object XlsxExporter {
         context: Context,
         user: UserProfile,
         semesters: List<SemesterWithSubjects>,
-        overview: AcademicOverview
+        overview: AcademicOverview,
+        targetSemesters: List<SemesterWithSubjects>? = null
     ): File {
         val dir = File(context.cacheDir, "exports").apply { mkdirs() }
-        val file = File(dir, "SmartGPA_${user.rollNumber}_Records.xlsx")
+        val file = File(dir, "SmartGPA_${user.rollNumber.ifBlank { "Student" }}_Records.xlsx")
         FileOutputStream(file).use { out ->
-            writeWorkbook(out, user, semesters, overview)
+            writeWorkbook(out, user, semesters, overview, targetSemesters)
         }
         return file
     }
@@ -47,16 +48,24 @@ object XlsxExporter {
     fun writeWorkbook(
         outputStream: OutputStream,
         user: UserProfile,
-        semesters: List<SemesterWithSubjects>,
-        overview: AcademicOverview
+        allSemesters: List<SemesterWithSubjects>,
+        overview: AcademicOverview,
+        targetSemesters: List<SemesterWithSubjects>? = null
     ) {
+        val semesters = targetSemesters ?: allSemesters
         val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US)
 
         // Sheet 1: Student Profile
         val profileRows = mutableListOf<List<CellValue>>()
         profileRows += listOf(CellValue.Text("Smart GPA Manager — Student Academic Profile", style = 1), CellValue.Text("", style = 1))
+        profileRows += listOf(CellValue.Text("University Name", 3), CellValue.Text(user.universityName, 0))
+        profileRows += listOf(CellValue.Text("Location", 3), CellValue.Text(user.location, 0))
         profileRows += listOf(CellValue.Text("Full Name", 3), CellValue.Text(user.fullName, 0))
-        profileRows += listOf(CellValue.Text("University Roll Number", 3), CellValue.Text(user.rollNumber, 0))
+        profileRows += listOf(CellValue.Text("Registration / Roll Number", 3), CellValue.Text(user.rollNumber, 0))
+        profileRows += listOf(CellValue.Text("Father's Name", 3), CellValue.Text(user.fatherName, 0))
+        profileRows += listOf(CellValue.Text("Department", 3), CellValue.Text(user.department, 0))
+        profileRows += listOf(CellValue.Text("Session", 3), CellValue.Text(user.session, 0))
+        profileRows += listOf(CellValue.Text("Degree Title", 3), CellValue.Text(user.degreeName, 0))
         profileRows += listOf(CellValue.Text("Gmail Address", 3), CellValue.Text(user.gmail, 0))
         profileRows += listOf(CellValue.Text("Export Date", 3), CellValue.Text(dateFormat.format(Date()), 0))
         profileRows += listOf(CellValue.Text("Overall CGPA", 3), CellValue.Number(overview.currentCgpa ?: 0.0, 4))

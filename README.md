@@ -69,6 +69,10 @@ Smart GPA Manager is an Android application built for tracking GPA, CGPA, and ov
      ./gradlew assembleDebug
      ```
 
+## Licenses & Assets
+
+- **Font**: UnifrakturCook font by Peter Wiegel is licensed under the SIL Open Font License (OFL).
+
 ## Security Note
 
 This repository contains no hardcoded API keys, signing passwords, credentials, or secrets. All local configurations and secret files (`google-services.json`, `keystore.properties`, `local.properties`) are excluded via `.gitignore`.

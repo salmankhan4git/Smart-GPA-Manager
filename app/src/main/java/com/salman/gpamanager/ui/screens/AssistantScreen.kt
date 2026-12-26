@@ -46,6 +46,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -87,11 +88,18 @@ fun AssistantScreen(
     onImportFile: (Uri, String?) -> Unit,
     onSetHasSeenGuide: (Boolean) -> Unit,
     onClearChat: () -> Unit,
+    onLeaveAssistantScreen: () -> Unit,
     onBack: () -> Unit
 ) {
     var inputText by remember { mutableStateOf("") }
     var showGuideSheet by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
+
+    DisposableEffect(Unit) {
+        onDispose {
+            onLeaveAssistantScreen()
+        }
+    }
 
     val filePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -108,9 +116,22 @@ fun AssistantScreen(
         }
     }
 
-    LaunchedEffect(messages.size) {
-        if (messages.isNotEmpty()) {
-            listState.animateScrollToItem(messages.size - 1)
+    val sortedMessages = remember(messages) {
+        if (messages.isEmpty()) {
+            listOf(
+                AssistantChatMessage(
+                    isUser = false,
+                    text = "Hello! I am your Academic Assistant. Ask me anything about your marks, GPA, or subjects in English or Roman Urdu."
+                )
+            )
+        } else {
+            messages.sortedBy { it.timestamp }
+        }
+    }
+
+    LaunchedEffect(sortedMessages.size) {
+        if (sortedMessages.isNotEmpty()) {
+            listState.animateScrollToItem(sortedMessages.size - 1)
         }
     }
 
@@ -266,7 +287,7 @@ fun AssistantScreen(
                 .padding(horizontal = 14.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            items(messages, key = { it.id }) { msg ->
+            items(sortedMessages, key = { it.id }) { msg ->
                 ChatMessageBubble(
                     msg = msg,
                     decimalPlaces = decimalPlaces,
@@ -335,64 +356,10 @@ private fun ChatMessageBubble(
                 if (msg.subjectItems.isNotEmpty()) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         msg.subjectItems.forEach { item ->
-                            val sub = item.subject
-                            Surface(
-                                color = MaterialTheme.colorScheme.surface,
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = sub.name,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            fontWeight = FontWeight.Bold,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Text(
-                                            text = "${item.semesterName} • ${GpaCalculator.formatMarks(sub.totalMarks)} marks",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-
-                                    Row(
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Surface(
-                                            color = MaterialTheme.colorScheme.primaryContainer,
-                                            shape = RoundedCornerShape(6.dp)
-                                        ) {
-                                            Text(
-                                                text = "GPA ${GpaCalculator.formatGpa(sub.calculatedGpa, decimalPlaces)}",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontWeight = FontWeight.Bold,
-                                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                            )
-                                        }
-                                        Surface(
-                                            color = MaterialTheme.colorScheme.secondaryContainer,
-                                            shape = RoundedCornerShape(6.dp)
-                                        ) {
-                                            Text(
-                                                text = "${sub.creditHours.toInt()} CH",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                            )
-                                        }
-                                    }
-                                }
-                            }
+                            com.salman.gpamanager.ui.components.SubjectResultCard(
+                                item = item,
+                                decimalPlaces = decimalPlaces
+                            )
                         }
                     }
                 }

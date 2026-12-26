@@ -56,6 +56,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -66,6 +68,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -74,6 +77,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.salman.gpamanager.domain.calculator.GpaCalculator
@@ -500,9 +504,19 @@ private fun GuestMarksTextField(
     imeAction: ImeAction = ImeAction.Next
 ) {
     var isFocused by remember { mutableStateOf(false) }
-    var textFieldValue by remember(marksValue) {
-        val text = marksValue?.toString() ?: ""
-        mutableStateOf(TextFieldValue(text = text))
+    var textFieldValue by remember {
+        val initialText = marksValue?.toString() ?: ""
+        mutableStateOf(TextFieldValue(text = initialText))
+    }
+
+    LaunchedEffect(marksValue) {
+        val externalText = marksValue?.toString() ?: ""
+        if (externalText != textFieldValue.text && !isFocused) {
+            textFieldValue = TextFieldValue(
+                text = externalText,
+                selection = TextRange(externalText.length)
+            )
+        }
     }
 
     val textStyle = TextStyle(
@@ -512,65 +526,67 @@ private fun GuestMarksTextField(
         color = MaterialTheme.colorScheme.onSurface
     )
 
-    BasicTextField(
-        value = textFieldValue,
-        onValueChange = { newTfv ->
-            val text = newTfv.text
-            if (text.isEmpty()) {
-                textFieldValue = newTfv
-                onMarksChanged(null)
-            } else if (text.all { it.isDigit() }) {
-                val p = text.toIntOrNull()
-                if (p != null && p in 0..100) {
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        BasicTextField(
+            value = textFieldValue,
+            onValueChange = { newTfv ->
+                val text = newTfv.text
+                if (text.isEmpty()) {
                     textFieldValue = newTfv
-                    onMarksChanged(p)
+                    onMarksChanged(null)
+                } else if (text.all { it.isDigit() }) {
+                    val p = text.toIntOrNull()
+                    if (p != null && p in 0..100) {
+                        textFieldValue = newTfv
+                        onMarksChanged(p)
+                    }
                 }
-            }
-        },
-        modifier = modifier
-            .width(56.dp)
-            .height(36.dp)
-            .onFocusChanged { focusState ->
-                if (focusState.isFocused && !isFocused) {
-                    textFieldValue = textFieldValue.copy(
-                        selection = TextRange(0, textFieldValue.text.length)
-                    )
-                }
-                isFocused = focusState.isFocused
             },
-        textStyle = textStyle,
-        singleLine = true,
-        keyboardOptions = KeyboardOptions(
-            keyboardType = KeyboardType.Number,
-            imeAction = imeAction
-        ),
-        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-        decorationBox = { innerTextField ->
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .border(
-                        width = 1.dp,
-                        color = if (isFocused) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-                        shape = RoundedCornerShape(8.dp)
-                    )
-                    .background(
-                        color = MaterialTheme.colorScheme.surface,
-                        shape = RoundedCornerShape(8.dp)
-                    )
-                    .padding(horizontal = 4.dp, vertical = 0.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                if (textFieldValue.text.isEmpty()) {
-                    Text(
-                        text = "-",
-                        style = textStyle.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    )
+            modifier = modifier
+                .width(56.dp)
+                .height(36.dp)
+                .onFocusChanged { focusState ->
+                    if (focusState.isFocused && !isFocused) {
+                        textFieldValue = textFieldValue.copy(
+                            selection = TextRange(0, textFieldValue.text.length)
+                        )
+                    }
+                    isFocused = focusState.isFocused
+                },
+            textStyle = textStyle,
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Number,
+                imeAction = imeAction
+            ),
+            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+            decorationBox = { innerTextField ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .border(
+                            width = 1.dp,
+                            color = if (isFocused) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                            shape = RoundedCornerShape(8.dp)
+                        )
+                        .background(
+                            color = MaterialTheme.colorScheme.surface,
+                            shape = RoundedCornerShape(8.dp)
+                        )
+                        .padding(horizontal = 4.dp, vertical = 0.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (textFieldValue.text.isEmpty()) {
+                        Text(
+                            text = "-",
+                            style = textStyle.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        )
+                    }
+                    innerTextField()
                 }
-                innerTextField()
             }
-        }
-    )
+        )
+    }
 }
 
 @Composable

@@ -1,8 +1,10 @@
 package com.salman.gpamanager.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -16,15 +18,21 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.automirrored.rounded.NavigateNext
+import androidx.compose.material.icons.outlined.Feedback
+import androidx.compose.material.icons.outlined.GroupAdd
+import androidx.compose.material.icons.outlined.SystemUpdate
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.foundation.background
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.CloudUpload
@@ -106,6 +114,7 @@ fun ProfileSettingsScreen(
     onRequestNotificationPermission: () -> Unit,
     onSendFeedback: (message: String, onResult: (String?) -> Unit) -> Unit,
     onInviteFriends: () -> Unit,
+    onCheckForUpdates: () -> Unit,
     onLogout: () -> Unit
 ) {
     val dateFormat = remember { SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.US) }
@@ -114,13 +123,13 @@ fun ProfileSettingsScreen(
     var showEditProfileDialog by remember(user.id) { mutableStateOf(false) }
     var showChangePasswordDialog by remember(user.id) { mutableStateOf(false) }
 
-    // Phase 4: Hidden GPA Scale Editor triggered by 7 taps
-    var versionTapCount by remember(user.id) { mutableIntStateOf(0) }
-    var showPinPromptDialog by remember(user.id) { mutableStateOf(false) }
-    var scalePinInput by remember(user.id) { mutableStateOf("") }
-    var pinErrorMsg by remember(user.id) { mutableStateOf<String?>(null) }
     var showGpaScaleEditor by remember(user.id) { mutableStateOf(false) }
     var showResetScaleConfirmDialog by remember(user.id) { mutableStateOf(false) }
+
+    var showFeedbackDialog by remember(user.id) { mutableStateOf(false) }
+    var feedbackComment by remember(user.id) { mutableStateOf("") }
+    var isSendingFeedback by remember(user.id) { mutableStateOf(false) }
+    var feedbackError by remember(user.id) { mutableStateOf<String?>(null) }
 
     // Phase 7: Collapsed Advanced Section
     var showAdvancedSection by remember(user.id) { mutableStateOf(false) }
@@ -444,45 +453,42 @@ fun ProfileSettingsScreen(
             }
         }
 
-        // Version, Invite Friends & Direct Feedback (Task 9 & 10)
+        // Task 3: Grouped Profile Actions Cards
         item {
-            var showFeedbackDialog by remember(user.id) { mutableStateOf(false) }
-            var feedbackComment by remember(user.id) { mutableStateOf("") }
-            var isSendingFeedback by remember(user.id) { mutableStateOf(false) }
-            var feedbackError by remember(user.id) { mutableStateOf<String?>(null) }
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 12.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Text(
-                    text = "Smart GPA Manager v1.0",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.clickable {
-                        versionTapCount++
-                        if (versionTapCount >= 7) {
-                            versionTapCount = 0
-                            scalePinInput = ""
-                            pinErrorMsg = null
-                            showPinPromptDialog = true
-                        }
-                    }
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                ProfileActionCard(
+                    title = "Check for updates",
+                    subtitle = "Version 3.1.1 - You're up to date",
+                    icon = Icons.Outlined.SystemUpdate,
+                    iconBgColor = MaterialTheme.colorScheme.primaryContainer,
+                    iconTint = MaterialTheme.colorScheme.primary,
+                    showDotBadge = true,
+                    onClick = onCheckForUpdates
                 )
 
-                TextButton(onClick = onInviteFriends) {
-                    Text("Invite friends", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
-                }
+                ProfileActionCard(
+                    title = "Invite friends",
+                    subtitle = "Share the app with classmates",
+                    icon = Icons.Outlined.GroupAdd,
+                    iconBgColor = MaterialTheme.colorScheme.secondaryContainer,
+                    iconTint = MaterialTheme.colorScheme.secondary,
+                    showDotBadge = false,
+                    onClick = onInviteFriends
+                )
 
                 if (!user.isGuest) {
-                    TextButton(onClick = { showFeedbackDialog = true }) {
-                        Text("Feedback", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+                    ProfileActionCard(
+                        title = "Feedback",
+                        subtitle = "Tell us what to improve",
+                        icon = Icons.Outlined.Feedback,
+                        iconBgColor = MaterialTheme.colorScheme.tertiaryContainer,
+                        iconTint = MaterialTheme.colorScheme.tertiary,
+                        showDotBadge = false,
+                        onClick = { showFeedbackDialog = true }
+                    )
                 }
             }
+        }
 
             if (showFeedbackDialog && !user.isGuest) {
                 AlertDialog(
@@ -903,5 +909,89 @@ private fun GpaScaleEditorSheet(
                 TextButton(onClick = { showResetConfirmDialog = false }) { Text("Cancel") }
             }
         )
+    }
+}
+
+@Composable
+private fun ProfileActionCard(
+    title: String,
+    subtitle: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    iconBgColor: androidx.compose.ui.graphics.Color,
+    iconTint: androidx.compose.ui.graphics.Color,
+    onClick: () -> Unit,
+    showDotBadge: Boolean = false,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .height(64.dp)
+            .clickable(onClick = onClick)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(contentAlignment = Alignment.TopEnd) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(iconBgColor),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = title,
+                        tint = iconTint,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                if (showDotBadge) {
+                    Box(
+                        modifier = Modifier
+                            .size(10.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary)
+                            .border(1.5.dp, MaterialTheme.colorScheme.surface, CircleShape)
+                    )
+                }
+            }
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.Center
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 15.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.NavigateNext,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp)
+            )
+        }
     }
 }

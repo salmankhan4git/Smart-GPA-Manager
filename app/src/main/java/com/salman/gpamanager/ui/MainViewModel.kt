@@ -393,6 +393,34 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun updateExtendedProfile(
+        fullName: String,
+        rollNumber: String,
+        gmail: String,
+        fatherName: String,
+        cnicNumber: String,
+        department: String,
+        session: String,
+        degreeName: String,
+        universityName: String,
+        location: String
+    ) {
+        val uid = uiState.value.activeUser?.id ?: return
+        viewModelScope.launch {
+            val res = repository.updateExtendedProfile(
+                uid, fullName, rollNumber, gmail, fatherName, cnicNumber, department, session, degreeName, universityName, location
+            )
+            localUiState.update {
+                it.copy(
+                    statusMessage = res.fold(
+                        onSuccess = { "Profile updated." },
+                        onFailure = { e -> e.message ?: "Failed to update profile." }
+                    )
+                )
+            }
+        }
+    }
+
     fun updatePassword(currentPassword: String, newPassword: String) {
         val uid = uiState.value.activeUser?.id ?: return
         viewModelScope.launch {
@@ -736,7 +764,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val chatList = sessionAssistantMessages.getOrPut(uid) { createInitialGreetingMessages().toMutableList() }
             chatList.removeAll { it.isThinking || it.id == "thinking_indicator" }
             chatList.add(assistantMsg)
-            _assistantMessages.value = chatList.toList()
+            _assistantMessages.value = ArrayList(chatList)
         }
     }
 
@@ -792,6 +820,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _isThinking.value = false
         val uid = currentSessionUserId ?: uiState.value.activeUser?.id ?: -1L
         sessionAssistantMessages[uid] = createInitialGreetingMessages().toMutableList()
+        _assistantMessages.value = createInitialGreetingMessages()
+    }
+
+    fun leaveAssistantScreen() {
+        Log.d("Assistant", "Leaving Assistant screen, clearing assistant state")
+        assistantJob?.cancel()
+        _isThinking.value = false
+        val uid = currentSessionUserId ?: uiState.value.activeUser?.id ?: -1L
+        sessionAssistantMessages.remove(uid)
+        com.salman.gpamanager.domain.assistant.UndoManager.clear()
+        com.salman.gpamanager.domain.assistant.AssistantEngine.clearState()
         _assistantMessages.value = createInitialGreetingMessages()
     }
 
@@ -896,7 +935,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setCompactDashboard(compact: Boolean) = viewModelScope.launch { repository.setCompactDashboard(compact) }
 
     // Exports
-    fun sharePdfReport(singleSemester: SemesterWithSubjects? = null) {
+    fun sharePdfReport(targetSemesters: List<SemesterWithSubjects>? = null) {
         val state = uiState.value
         val user = state.activeUser ?: return
         viewModelScope.launch {
@@ -907,14 +946,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     semesters = state.semesters,
                     overview = state.overview,
                     decimalPlaces = state.preferences.gpaDecimalPlaces,
-                    singleSemester = singleSemester
+                    targetSemesters = targetSemesters
                 )
             }
             launchShareIntent(file, "application/pdf", "Share Academic PDF Report")
         }
     }
 
-    fun savePdfToUri(uri: Uri, singleSemester: SemesterWithSubjects? = null) {
+    fun savePdfToUri(uri: Uri, targetSemesters: List<SemesterWithSubjects>? = null) {
         val state = uiState.value
         val user = state.activeUser ?: return
         viewModelScope.launch {
@@ -922,12 +961,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 runCatching {
                     app.contentResolver.openOutputStream(uri)?.use { out ->
                         PdfExporter.writeTranscriptPdf(
+                            context = app,
                             outputStream = out,
                             user = user,
-                            semesters = state.semesters,
+                            allSemesters = state.semesters,
                             overview = state.overview,
                             decimalPlaces = state.preferences.gpaDecimalPlaces,
-                            singleSemester = singleSemester
+                            targetSemesters = targetSemesters
                         )
                     } ?: error("Unable to open destination file.")
                 }
@@ -943,7 +983,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun shareXlsxWorkbook() {
+    fun shareXlsxWorkbook(targetSemesters: List<SemesterWithSubjects>? = null) {
         val state = uiState.value
         val user = state.activeUser ?: return
         viewModelScope.launch {
@@ -952,7 +992,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     context = app,
                     user = user,
                     semesters = state.semesters,
-                    overview = state.overview
+                    overview = state.overview,
+                    targetSemesters = targetSemesters
                 )
             }
             launchShareIntent(
@@ -963,14 +1004,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun saveXlsxToUri(uri: Uri) {
+    fun saveXlsxToUri(uri: Uri, targetSemesters: List<SemesterWithSubjects>? = null) {
         val state = uiState.value
         val user = state.activeUser ?: return
         viewModelScope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
                     app.contentResolver.openOutputStream(uri)?.use { out ->
-                        XlsxExporter.writeWorkbook(out, user, state.semesters, state.overview)
+                        XlsxExporter.writeWorkbook(
+                            outputStream = out,
+                            user = user,
+                            allSemesters = state.semesters,
+                            overview = state.overview,
+                            targetSemesters = targetSemesters
+                        )
                     } ?: error("Unable to open destination file.")
                 }
             }

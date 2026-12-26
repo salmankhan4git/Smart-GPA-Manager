@@ -87,15 +87,16 @@ private fun SmartGpaRoot(
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     var currentTab by remember { mutableStateOf(MainTab.DASHBOARD) }
-    var pendingPdfSemester by remember { mutableStateOf<SemesterWithSubjects?>(null) }
+    var pendingPdfSemesters by remember { mutableStateOf<List<SemesterWithSubjects>?>(null) }
+    var pendingXlsxSemesters by remember { mutableStateOf<List<SemesterWithSubjects>?>(null) }
 
     val savePdfLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/pdf")
     ) { uri ->
         if (uri != null) {
-            viewModel.savePdfToUri(uri, pendingPdfSemester)
+            viewModel.savePdfToUri(uri, pendingPdfSemesters)
         }
-        pendingPdfSemester = null
+        pendingPdfSemesters = null
     }
 
     val saveXlsxLauncher = rememberLauncherForActivityResult(
@@ -103,7 +104,10 @@ private fun SmartGpaRoot(
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
         )
     ) { uri ->
-        if (uri != null) viewModel.saveXlsxToUri(uri)
+        if (uri != null) {
+            viewModel.saveXlsxToUri(uri, pendingXlsxSemesters)
+        }
+        pendingXlsxSemesters = null
     }
 
     val exportBackupLauncher = rememberLauncherForActivityResult(
@@ -182,36 +186,30 @@ private fun SmartGpaRoot(
             onImportFile = viewModel::parseAndPlanFileImport,
             onSetHasSeenGuide = viewModel::setHasSeenAssistantGuide,
             onClearChat = viewModel::clearAssistantChat,
+            onLeaveAssistantScreen = viewModel::leaveAssistantScreen,
             onBack = { showAssistantScreen = false }
         )
         return
     }
 
     if (user.isGuest) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            Scaffold(
-                snackbarHost = { SnackbarHost(hostState = snackbarHostState) }
-            ) { paddingValues ->
-                Box(modifier = Modifier.padding(paddingValues)) {
-                    GuestScreen(
-                        overview = state.overview,
-                        semesters = state.semesters,
-                        decimalPlaces = state.preferences.gpaDecimalPlaces,
-                        onAddSemester = viewModel::addOneTapSemester,
-                        onAddSubject = viewModel::addOneTapSubject,
-                        onSaveSemester = viewModel::saveSemester,
-                        onDeleteSemester = viewModel::deleteSemester,
-                        onSaveSubject = viewModel::saveSubject,
-                        onDeleteSubject = viewModel::deleteSubject,
-                        onExitGuestMode = viewModel::logout
-                    )
-                }
+        Scaffold(
+            snackbarHost = { SnackbarHost(hostState = snackbarHostState) }
+        ) { paddingValues ->
+            Box(modifier = Modifier.padding(paddingValues)) {
+                GuestScreen(
+                    overview = state.overview,
+                    semesters = state.semesters,
+                    decimalPlaces = state.preferences.gpaDecimalPlaces,
+                    onAddSemester = viewModel::addOneTapSemester,
+                    onAddSubject = viewModel::addOneTapSubject,
+                    onSaveSemester = viewModel::saveSemester,
+                    onDeleteSemester = viewModel::deleteSemester,
+                    onSaveSubject = viewModel::saveSubject,
+                    onDeleteSubject = viewModel::deleteSubject,
+                    onExitGuestMode = viewModel::logout
+                )
             }
-            com.salman.gpamanager.ui.components.DraggableAssistantFab(
-                yRatio = state.preferences.assistantFabYRatio,
-                onDragYRatioChanged = viewModel::setAssistantFabYRatio,
-                onClick = { showAssistantScreen = true }
-            )
         }
         return
     }
@@ -288,21 +286,34 @@ private fun SmartGpaRoot(
                 overview = state.overview,
                 semesters = state.semesters,
                 searchQuery = state.searchQuery,
-                selectedSemesterFilterId = state.selectedSemesterFilterId,
                 sortOption = state.sortOption,
                 decimalPlaces = state.preferences.gpaDecimalPlaces,
                 onSearchQueryChange = viewModel::setSearchQuery,
-                onSemesterFilterChange = viewModel::setSemesterFilter,
                 onSortOptionChange = viewModel::setSortOption,
                 onSharePdf = viewModel::sharePdfReport,
-                onSavePdf = { sem ->
-                    pendingPdfSemester = sem
-                    val suffix = sem?.semester?.name?.replace(Regex("[^A-Za-z0-9_-]"), "_") ?: "Transcript"
-                    savePdfLauncher.launch("SmartGPA_${user.rollNumber}_$suffix.pdf")
+                onSavePdf = { selectedList ->
+                    pendingPdfSemesters = selectedList
+                    val suffix = if (selectedList.size == 1) {
+                        selectedList.first().semester.name.replace(Regex("[^A-Za-z0-9_-]"), "_")
+                    } else {
+                        "Transcript"
+                    }
+                    savePdfLauncher.launch("SmartGPA_${user.rollNumber.ifBlank { "Student" }}_$suffix.pdf")
                 },
                 onShareXlsx = viewModel::shareXlsxWorkbook,
-                onSaveXlsx = {
-                    saveXlsxLauncher.launch("SmartGPA_${user.rollNumber}_Records.xlsx")
+                onSaveXlsx = { selectedList ->
+                    pendingXlsxSemesters = selectedList
+                    saveXlsxLauncher.launch("SmartGPA_${user.rollNumber.ifBlank { "Student" }}_Records.xlsx")
+                },
+                onUpdateExtendedProfile = viewModel::updateExtendedProfile,
+                onCheckForUpdates = {
+                    val url = com.salman.gpamanager.config.AppConfig.LATEST_RELEASE_URL
+                    val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))
+                    try {
+                        context.startActivity(intent)
+                    } catch (_: Exception) {
+                        android.widget.Toast.makeText(context, "Could not open browser", android.widget.Toast.LENGTH_SHORT).show()
+                    }
                 }
             )
             MainTab.PROFILE -> ProfileSettingsScreen(
@@ -339,14 +350,24 @@ private fun SmartGpaRoot(
                 },
                 onInviteFriends = {
                     val link = com.salman.gpamanager.config.AppConfig.INVITE_LINK
-                    if (link.contains("REPLACE_WITH_LINK")) {
-                        android.widget.Toast.makeText(context, "Invite link not set", android.widget.Toast.LENGTH_SHORT).show()
-                    } else {
-                        val shareIntent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
-                            type = "text/plain"
-                            putExtra(android.content.Intent.EXTRA_TEXT, "Try Smart GPA Manager, a simple GPA and CGPA tracker: $link")
-                        }
-                        context.startActivity(android.content.Intent.createChooser(shareIntent, "Invite friends via"))
+                    val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                    val clip = android.content.ClipData.newPlainText("Smart GPA Manager Invite Link", link)
+                    clipboard.setPrimaryClip(clip)
+                    android.widget.Toast.makeText(context, "Invite link copied to clipboard", android.widget.Toast.LENGTH_SHORT).show()
+
+                    val shareIntent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(android.content.Intent.EXTRA_TEXT, "Try Smart GPA Manager, a simple GPA and CGPA tracker: $link")
+                    }
+                    context.startActivity(android.content.Intent.createChooser(shareIntent, "Invite friends via"))
+                },
+                onCheckForUpdates = {
+                    val url = com.salman.gpamanager.config.AppConfig.LATEST_RELEASE_URL
+                    val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))
+                    try {
+                        context.startActivity(intent)
+                    } catch (_: Exception) {
+                        android.widget.Toast.makeText(context, "Could not open browser", android.widget.Toast.LENGTH_SHORT).show()
                     }
                 },
                 onLogout = viewModel::logout

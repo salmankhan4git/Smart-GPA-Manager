@@ -36,6 +36,21 @@ interface UserDao {
     @Query("UPDATE users SET fullName = :fullName, rollNumber = :rollNumber, gmail = :gmail WHERE id = :userId")
     suspend fun updateProfile(userId: Long, fullName: String, rollNumber: String, gmail: String)
 
+    @Query("UPDATE users SET fullName = :fullName, rollNumber = :rollNumber, gmail = :gmail, fatherName = :fatherName, cnicNumber = :cnicNumber, department = :department, session = :session, degreeName = :degreeName, universityName = :universityName, location = :location WHERE id = :userId")
+    suspend fun updateExtendedProfile(
+        userId: Long,
+        fullName: String,
+        rollNumber: String,
+        gmail: String,
+        fatherName: String,
+        cnicNumber: String,
+        department: String,
+        session: String,
+        degreeName: String,
+        universityName: String,
+        location: String
+    )
+
     @Query("UPDATE users SET gpaScaleJson = :gpaScaleJson WHERE id = :userId")
     suspend fun updateGpaScale(userId: Long, gpaScaleJson: String?)
 

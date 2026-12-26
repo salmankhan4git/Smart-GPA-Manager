@@ -1,5 +1,11 @@
 package com.salman.gpamanager.ui.screens
 
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -47,6 +53,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -65,29 +72,35 @@ fun ReportsScreen(
     overview: AcademicOverview,
     semesters: List<SemesterWithSubjects>,
     searchQuery: String,
-    selectedSemesterFilterId: Long?,
     sortOption: SubjectSortOption,
     decimalPlaces: Int,
     onSearchQueryChange: (String) -> Unit,
-    onSemesterFilterChange: (Long?) -> Unit,
     onSortOptionChange: (SubjectSortOption) -> Unit,
-    onSharePdf: (SemesterWithSubjects?) -> Unit,
-    onSavePdf: (SemesterWithSubjects?) -> Unit,
-    onShareXlsx: () -> Unit,
-    onSaveXlsx: () -> Unit
+    onSharePdf: (List<SemesterWithSubjects>) -> Unit,
+    onSavePdf: (List<SemesterWithSubjects>) -> Unit,
+    onShareXlsx: (List<SemesterWithSubjects>) -> Unit,
+    onSaveXlsx: (List<SemesterWithSubjects>) -> Unit,
+    onUpdateExtendedProfile: (fullName: String, rollNumber: String, gmail: String, fatherName: String, cnicNumber: String, department: String, session: String, degreeName: String, universityName: String, location: String) -> Unit,
+    onCheckForUpdates: () -> Unit
 ) {
     val currentUserId = remember(semesters) { semesters.firstOrNull()?.semester?.userId ?: user.id }
     var inspectingSubject by remember(currentUserId) { mutableStateOf<SubjectWithSemesterInfo?>(null) }
     var showExportBottomSheet by remember(currentUserId) { mutableStateOf(false) }
 
-    val selectedSemesterObj = remember(semesters, selectedSemesterFilterId) {
-        semesters.firstOrNull { it.semester.id == selectedSemesterFilterId }
+    var selectedSemesterIds by remember(semesters) {
+        mutableStateOf(semesters.map { it.semester.id }.toSet())
     }
 
-    val filteredSubjects = remember(semesters, searchQuery, selectedSemesterFilterId, sortOption) {
+    val isAllSelected = selectedSemesterIds.size == semesters.size
+
+    val selectedSemestersList = remember(semesters, selectedSemesterIds) {
+        semesters.filter { it.semester.id in selectedSemesterIds }
+    }
+
+    val filteredSubjects = remember(semesters, searchQuery, selectedSemesterIds, sortOption) {
         val q = searchQuery.trim().lowercase()
         val raw = semesters
-            .filter { selectedSemesterFilterId == null || it.semester.id == selectedSemesterFilterId }
+            .filter { it.semester.id in selectedSemesterIds }
             .flatMap { sem ->
                 sem.subjects.map { sub ->
                     SubjectWithSemesterInfo(
@@ -133,7 +146,7 @@ fun ReportsScreen(
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "Official transcripts, PDF & Excel exports",
+                        text = "Transcripts, PDF & Excel exports",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -165,12 +178,12 @@ fun ReportsScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = user.fullName,
+                            text = user.fullName.ifBlank { "Student Name" },
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "Roll: ${user.rollNumber} • Completed Credits: ${GpaCalculator.formatMarks(overview.completedCreditHours)}",
+                            text = "Roll: ${user.rollNumber.ifBlank { "Roll No" }} • Completed Credits: ${GpaCalculator.formatMarks(overview.completedCreditHours)}",
                             style = MaterialTheme.typography.bodySmall
                         )
                     }
@@ -202,6 +215,7 @@ fun ReportsScreen(
                     modifier = Modifier.fillMaxWidth()
                 )
 
+                // Multi-select semester chips
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -209,14 +223,29 @@ fun ReportsScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     FilterChip(
-                        selected = selectedSemesterFilterId == null,
-                        onClick = { onSemesterFilterChange(null) },
+                        selected = isAllSelected,
+                        onClick = {
+                            selectedSemesterIds = semesters.map { it.semester.id }.toSet()
+                        },
                         label = { Text("All Semesters") }
                     )
                     semesters.forEach { sem ->
+                        val semId = sem.semester.id
+                        val isSelected = semId in selectedSemesterIds
                         FilterChip(
-                            selected = selectedSemesterFilterId == sem.semester.id,
-                            onClick = { onSemesterFilterChange(sem.semester.id) },
+                            selected = isSelected,
+                            onClick = {
+                                val next = selectedSemesterIds.toMutableSet()
+                                if (isSelected) {
+                                    next.remove(semId)
+                                    if (next.isEmpty()) {
+                                        next.addAll(semesters.map { it.semester.id })
+                                    }
+                                } else {
+                                    next.add(semId)
+                                }
+                                selectedSemesterIds = next
+                            },
                             label = { Text(sem.semester.name) }
                         )
                     }
@@ -261,58 +290,61 @@ fun ReportsScreen(
             }
         } else {
             items(filteredSubjects, key = { it.subject.id }) { item ->
-                val sub = item.subject
-                Card(
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { inspectingSubject = item }
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = sub.name,
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = "${item.semesterName} • ${GpaCalculator.formatMarks(sub.creditHours)} cr • ${GpaCalculator.formatPercentage(sub.percentage)} (${GpaCalculator.formatMarks(sub.totalMarks)}/${GpaCalculator.formatMarks(sub.maxTotalMarks)})",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Surface(
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Text(
-                                text = if (sub.hasCompleteResult) {
-                                    "${GpaCalculator.formatGpa(sub.calculatedGpa, decimalPlaces)} (${sub.gradeLetter})"
-                                } else {
-                                    "Pending"
-                                },
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                            )
-                        }
-                    }
+                com.salman.gpamanager.ui.components.SubjectResultCard(
+                    item = item,
+                    decimalPlaces = decimalPlaces,
+                    onClick = { inspectingSubject = item }
+                )
+            }
+        }
+
+        // Version & Check for updates footer
+        item {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = "Smart GPA Manager v3.1.1",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                TextButton(onClick = onCheckForUpdates) {
+                    Text("Check for updates", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                 }
             }
         }
     }
 
     if (showExportBottomSheet) {
+        var univText by remember { mutableStateOf(user.universityName) }
+        var nameText by remember { mutableStateOf(user.fullName) }
+        var rollText by remember { mutableStateOf(user.rollNumber) }
+        var fatherText by remember { mutableStateOf(user.fatherName) }
+        var cnicText by remember { mutableStateOf(user.cnicNumber) }
+        var deptText by remember { mutableStateOf(user.department) }
+        var sessionText by remember { mutableStateOf(user.session) }
+        var degreeText by remember { mutableStateOf(user.degreeName) }
+        var locationText by remember { mutableStateOf(user.location) }
+
+        val infiniteTransition = rememberInfiniteTransition()
+        val blinkAlpha by infiniteTransition.animateFloat(
+            initialValue = 0.25f,
+            targetValue = 1.0f,
+            animationSpec = infiniteRepeatable(animation = tween(600), repeatMode = RepeatMode.Reverse)
+        )
+
+        val hasMissingFields = nameText.isBlank() || rollText.isBlank() || deptText.isBlank()
+
+        fun saveProfileDetails() {
+            onUpdateExtendedProfile(
+                nameText, rollText, user.gmail, fatherText, cnicText, deptText, sessionText, degreeText, univText, locationText
+            )
+        }
+
         ModalBottomSheet(
             onDismissRequest = { showExportBottomSheet = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -321,28 +353,110 @@ fun ReportsScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(
                     text = "Export Academic Transcript",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold
                 )
+
                 Text(
-                    text = if (selectedSemesterObj != null) {
-                        "Exporting for: ${selectedSemesterObj.semester.name}"
+                    text = if (isAllSelected || selectedSemestersList.size == semesters.size) {
+                        "Exporting complete academic history (${semesters.size} semesters)"
+                    } else if (selectedSemestersList.size == 1) {
+                        "Exporting for: ${selectedSemestersList.first().semester.name}"
                     } else {
-                        "Exporting complete academic history"
+                        "Exporting for ${selectedSemestersList.size} selected semesters"
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
+                if (hasMissingFields) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = blinkAlpha),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "Warning: Required transcript fields (Name, Roll No, Department) are missing. Please fill them in below before exporting.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.padding(10.dp)
+                        )
+                    }
+                }
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = nameText,
+                            onValueChange = { nameText = it; saveProfileDetails() },
+                            label = { Text("Full Name") },
+                            singleLine = true,
+                            modifier = Modifier
+                                .weight(1f)
+                                .then(if (nameText.isBlank()) Modifier.border(2.dp, Color.Red.copy(alpha = blinkAlpha), RoundedCornerShape(8.dp)) else Modifier)
+                        )
+                        OutlinedTextField(
+                            value = rollText,
+                            onValueChange = { rollText = it; saveProfileDetails() },
+                            label = { Text("Roll / Reg No") },
+                            singleLine = true,
+                            modifier = Modifier
+                                .weight(1f)
+                                .then(if (rollText.isBlank()) Modifier.border(2.dp, Color.Red.copy(alpha = blinkAlpha), RoundedCornerShape(8.dp)) else Modifier)
+                        )
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = fatherText,
+                            onValueChange = { fatherText = it; saveProfileDetails() },
+                            label = { Text("Father's Name") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = deptText,
+                            onValueChange = { deptText = it; saveProfileDetails() },
+                            label = { Text("Department") },
+                            singleLine = true,
+                            modifier = Modifier
+                                .weight(1f)
+                                .then(if (deptText.isBlank()) Modifier.border(2.dp, Color.Red.copy(alpha = blinkAlpha), RoundedCornerShape(8.dp)) else Modifier)
+                        )
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = sessionText,
+                            onValueChange = { sessionText = it; saveProfileDetails() },
+                            label = { Text("Session (e.g. Fall 2021)") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = degreeText,
+                            onValueChange = { degreeText = it; saveProfileDetails() },
+                            label = { Text("Degree Title") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Button(
                         onClick = {
                             showExportBottomSheet = false
-                            onSavePdf(selectedSemesterObj)
+                            onSavePdf(selectedSemestersList)
                         },
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.weight(1f)
@@ -354,7 +468,7 @@ fun ReportsScreen(
                     OutlinedButton(
                         onClick = {
                             showExportBottomSheet = false
-                            onSharePdf(selectedSemesterObj)
+                            onSharePdf(selectedSemestersList)
                         },
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.weight(1f)
@@ -369,7 +483,7 @@ fun ReportsScreen(
                     Button(
                         onClick = {
                             showExportBottomSheet = false
-                            onSaveXlsx()
+                            onSaveXlsx(selectedSemestersList)
                         },
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.weight(1f)
@@ -381,7 +495,7 @@ fun ReportsScreen(
                     OutlinedButton(
                         onClick = {
                             showExportBottomSheet = false
-                            onShareXlsx()
+                            onShareXlsx(selectedSemestersList)
                         },
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.weight(1f)

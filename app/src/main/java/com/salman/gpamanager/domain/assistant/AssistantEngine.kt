@@ -30,18 +30,22 @@ object AssistantEngine {
         goalConfig: GpaGoalConfig,
         decimalPlaces: Int = 2
     ): AssistantResponse {
-        var query = rawQuery.trim().lowercase(Locale.US)
-        if (query.isBlank()) {
+        val rawClean = rawQuery.trim()
+        if (rawClean.isBlank()) {
             return AssistantResponse("Please type a question about your academic performance.")
         }
 
-        // Handle follow-up queries like "aur semester 2?" or "aur kitne?"
-        if ((query.startsWith("aur") || query.startsWith("and") || query.startsWith("what about")) && lastTopic != null) {
-            val stripped = query.removePrefix("aur").removePrefix("and").removePrefix("what about").trim()
+        var normalized = normalizeText(rawClean)
+
+        // Handle follow-up queries like "aur semester 2?" or "and sem 3?"
+        if ((normalized.startsWith("aur") || normalized.startsWith("and") || normalized.startsWith("what about")) && lastTopic != null) {
+            val stripped = normalized.removePrefix("aur").removePrefix("and").removePrefix("what about").trim()
             if (stripped.isNotBlank()) {
-                query = "$lastTopic $stripped"
+                normalized = "$lastTopic $stripped"
             }
         }
+
+        val isUrdu = isRomanUrdu(rawClean)
 
         val allGradedSubjects = semesters.flatMap { summary ->
             summary.subjects
@@ -59,9 +63,61 @@ object AssistantEngine {
             }
         }
 
-        // 1. Semester Comparison (e.g. "compare semester 1 and 2", "sem 1 vs sem 2")
-        if (containsAny(query, "compare", "vs", "versus", "muqabla", "difference")) {
-            val numbers = Regex("\\d+").findAll(query).mapNotNull { it.value.toIntOrNull() }.toList()
+        // Small-talk layer
+        val smallTalkReply = checkSmallTalk(normalized, isUrdu)
+        if (smallTalkReply != null) {
+            return AssistantResponse(smallTalkReply)
+        }
+
+        // 1. Total Semesters Count (e.g., "total semester", "studied total semester", "how many semesters")
+        if (containsMatch(normalized, "total semester") || containsMatch(normalized, "how many semester") || containsMatch(normalized, "kitne semester") || containsMatch(normalized, "count semester")) {
+            lastTopic = "semesters"
+            val text = if (isUrdu) {
+                "Aap ke pas kul ${semesters.size} semester hain (${overview.totalCompletedSemesters} mukammal, ${overview.countedSemestersCount} CGPA mein shamil)."
+            } else {
+                "You have ${semesters.size} total semester(s) (${overview.totalCompletedSemesters} completed, ${overview.countedSemestersCount} counted in CGPA)."
+            }
+            return AssistantResponse(text)
+        }
+
+        // 2. List All Subjects (Grouped/All, max 30 per page + Show more)
+        if (containsMatch(normalized, "list of all subject") || containsMatch(normalized, "all subject") || containsMatch(normalized, "list subject") || containsMatch(normalized, "tamam subject") || containsMatch(normalized, "sab subject")) {
+            lastTopic = "subjects"
+            if (allSubjects.isEmpty()) {
+                return AssistantResponse(if (isUrdu) "Koyi subject shamil nahi hai." else "No subjects found in your records.")
+            }
+            val displayList = allSubjects.take(30)
+            val hasMore = allSubjects.size > 30
+            val text = if (isUrdu) {
+                "Aap ke tamam ${allSubjects.size} subjects ki fehrist:" + (if (hasMore) " (Pehle 30 dikhaye ja rahe hain)" else "")
+            } else {
+                "List of all ${allSubjects.size} subject(s) across all semesters:" + (if (hasMore) " (Showing first 30)" else "")
+            }
+            val suggestions = if (hasMore) listOf("Show more subjects") else emptyList()
+            return AssistantResponse(text, subjectItems = displayList, suggestions = suggestions)
+        }
+
+        // 3. List All Semesters
+        if (containsMatch(normalized, "list of all semester") || containsMatch(normalized, "all semester") || containsMatch(normalized, "list semester") || containsMatch(normalized, "tamam semester") || containsMatch(normalized, "sab semester")) {
+            lastTopic = "semesters"
+            if (semesters.isEmpty()) {
+                return AssistantResponse(if (isUrdu) "Koyi semester shamil nahi hai." else "No semesters added yet.")
+            }
+            val sb = StringBuilder(if (isUrdu) "Aap ke tamam semesters ki fehrist:\n" else "List of All Semesters:\n")
+            semesters.forEach { summary ->
+                val sem = summary.semester
+                val gpa = summary.officialGpa ?: summary.provisionalGpa
+                val gpaStr = GpaCalculator.formatGpa(gpa, decimalPlaces)
+                val pctStr = GpaCalculator.formatPercentage(summary.percentage)
+                val countTag = if (sem.countInCgpa) "Counted" else "Excluded"
+                sb.append("• ${sem.name}: GPA $gpaStr ($pctStr) • ${GpaCalculator.formatMarks(summary.totalCreditHours)} CH [$countTag]\n")
+            }
+            return AssistantResponse(sb.toString().trim())
+        }
+
+        // 4. Semester Comparison
+        if (containsMatch(normalized, "compare") || containsMatch(normalized, "vs") || containsMatch(normalized, "muqabla") || containsMatch(normalized, "difference")) {
+            val numbers = Regex("\\d+").findAll(normalized).mapNotNull { it.value.toIntOrNull() }.toList()
             if (numbers.size >= 2) {
                 val num1 = numbers[0]
                 val num2 = numbers[1]
@@ -74,7 +130,7 @@ object AssistantEngine {
                     val pct1 = GpaCalculator.formatPercentage(sem1.percentage)
                     val pct2 = GpaCalculator.formatPercentage(sem2.percentage)
                     val diff = kotlin.math.abs(gpa1 - gpa2)
-                    val winner = if (gpa1 > gpa2) sem1.semester.name else if (gpa2 > gpa1) sem2.semester.name else "Both semesters are equal"
+                    val winner = if (gpa1 > gpa2) sem1.semester.name else if (gpa2 > gpa1) sem2.semester.name else "Equal"
                     val text = """
                         Comparison: ${sem1.semester.name} vs ${sem2.semester.name}
                         • ${sem1.semester.name}: GPA ${GpaCalculator.formatGpa(gpa1, decimalPlaces)} ($pct1), ${GpaCalculator.formatMarks(sem1.totalCreditHours)} CH
@@ -87,8 +143,8 @@ object AssistantEngine {
             }
         }
 
-        // 2. Trend / Is GPA Improving?
-        if (containsAny(query, "improving", "improvement", "trend", "behtar ho raha", "gpa barh", "progress")) {
+        // 5. Trend / Is GPA Improving?
+        if (containsMatch(normalized, "improving") || containsMatch(normalized, "improvement") || containsMatch(normalized, "trend") || containsMatch(normalized, "behtar ho raha") || containsMatch(normalized, "gpa barh") || containsMatch(normalized, "progress")) {
             lastTopic = "trend"
             val points = overview.semesterProgress
             if (points.size < 2) {
@@ -107,39 +163,21 @@ object AssistantEngine {
             return AssistantResponse(trendText)
         }
 
-        // 3. List All Semesters
-        if (containsAny(query, "all semesters", "tamam semester", "sab semester", "semesters list", "list semesters")) {
-            lastTopic = "semesters"
-            if (semesters.isEmpty()) {
-                return AssistantResponse("No semesters added yet.")
-            }
-            val sb = StringBuilder("List of All Semesters:\n")
-            semesters.forEach { summary ->
-                val sem = summary.semester
-                val gpa = summary.officialGpa ?: summary.provisionalGpa
-                val gpaStr = GpaCalculator.formatGpa(gpa, decimalPlaces)
-                val pctStr = GpaCalculator.formatPercentage(summary.percentage)
-                val countTag = if (sem.countInCgpa) "Counted" else "Excluded"
-                sb.append("• ${sem.name}: GPA $gpaStr ($pctStr) • ${GpaCalculator.formatMarks(summary.totalCreditHours)} CH [$countTag]\n")
-            }
-            return AssistantResponse(sb.toString().trim())
-        }
-
-        // 4. Failed Papers
-        if (containsAny(query, "fail", "failed", "nakam", "zero gpa", "0 gpa")) {
+        // 6. Failed Papers
+        if (containsMatch(normalized, "fail") || containsMatch(normalized, "failed") || containsMatch(normalized, "nakam") || containsMatch(normalized, "zero gpa")) {
             lastTopic = "fail"
             val failed = allGradedSubjects.filter { it.subject.calculatedGpa == 0.0 || it.subject.percentage < 50.0 }
             return if (failed.isEmpty()) {
-                AssistantResponse("Great news! You have 0 failed subjects across all semesters.")
+                AssistantResponse(if (isUrdu) "Zabardast! Aap ka koyi subject fail nahi hai." else "Great news! You have 0 failed subjects across all semesters.")
             } else {
-                AssistantResponse("You have ${failed.size} failed paper(s):", subjectItems = failed)
+                AssistantResponse(if (isUrdu) "Aap ke ${failed.size} fail subject(s) hain:" else "You have ${failed.size} failed paper(s):", subjectItems = failed)
             }
         }
 
-        // 5. Best Papers / Top N
-        if (containsAny(query, "best", "ache", "achay", "behtar", "top", "highest gpa")) {
+        // 7. Best Papers / Top N
+        if (containsMatch(normalized, "best") || containsMatch(normalized, "ache") || containsMatch(normalized, "achay") || containsMatch(normalized, "behtar") || containsMatch(normalized, "top") || containsMatch(normalized, "highest gpa")) {
             lastTopic = "best"
-            val n = Regex("top\\s*(\\d+)").find(query)?.groupValues?.get(1)?.toIntOrNull() ?: 5
+            val n = Regex("top\\s*(\\d+)").find(normalized)?.groupValues?.get(1)?.toIntOrNull() ?: 5
             val best = allGradedSubjects
                 .filter { it.subject.calculatedGpa >= 3.5 || it.subject.percentage >= 80.0 }
                 .sortedWith(compareByDescending<SubjectWithSemesterInfo> { it.subject.calculatedGpa }.thenByDescending { it.subject.percentage })
@@ -151,8 +189,8 @@ object AssistantEngine {
             }
         }
 
-        // 6. Lowest Marks Subject
-        if (containsAny(query, "lowest", "kam marks", "sab se kam", "minimum marks", "worst")) {
+        // 8. Lowest Marks Subject
+        if (containsMatch(normalized, "lowest") || containsMatch(normalized, "kam marks") || containsMatch(normalized, "sab se kam") || containsMatch(normalized, "minimum marks") || containsMatch(normalized, "worst")) {
             lastTopic = "lowest"
             val lowest = allGradedSubjects.minByOrNull { it.subject.percentage }
             return if (lowest == null) {
@@ -162,28 +200,28 @@ object AssistantEngine {
             }
         }
 
-        // 7. Highest Marks Subject / Average Marks
-        if (containsAny(query, "average marks", "avg marks", "ausat marks", "average percentage")) {
+        // 9. Average Marks
+        if (containsMatch(normalized, "average") || containsMatch(normalized, "avg") || containsMatch(normalized, "ausat")) {
             lastTopic = "average"
             if (allGradedSubjects.isEmpty()) return AssistantResponse("No graded subjects found yet.")
             val avgMarks = allGradedSubjects.map { it.subject.percentage }.average()
             return AssistantResponse("Your overall average marks across all graded subjects is ${GpaCalculator.formatPercentage(avgMarks)}.")
         }
 
-        // 8. Specific Subject Lookup by Name
+        // 10. Specific Subject Lookup by Name
         val matchedSubject = allGradedSubjects.find { subInfo ->
-            val name = subInfo.subject.name.lowercase()
-            query.contains(name) || (name.length >= 3 && query.contains(name.take(4)))
+            val name = normalizeText(subInfo.subject.name)
+            name.isNotBlank() && (normalized.contains(name) || (name.length >= 3 && normalized.contains(name.take(4))))
         }
-        if (matchedSubject != null && !containsAny(query, "semester", "cgpa", "gpa")) {
+        if (matchedSubject != null && !containsMatch(normalized, "semester") && !containsMatch(normalized, "cgpa")) {
             lastTopic = "subject"
             val sub = matchedSubject.subject
             val text = "${sub.name} (${matchedSubject.semesterName}): Marks ${GpaCalculator.formatMarks(sub.totalMarks)} (${GpaCalculator.formatPercentage(sub.percentage)}), GPA ${GpaCalculator.formatGpa(sub.calculatedGpa, decimalPlaces)}, Grade ${sub.gradeLetter}, ${sub.creditHours.toInt()} CH."
             return AssistantResponse(text, subjectItems = listOf(matchedSubject))
         }
 
-        // 9. Specific Semester Lookup
-        val semNum = parseSemesterNumber(query)
+        // 11. Specific Semester Lookup
+        val semNum = parseSemesterNumber(normalized)
         if (semNum != null) {
             val targetSem = semesters.find { it.semester.semesterNumber == semNum || it.semester.name.contains("$semNum", ignoreCase = true) }
             if (targetSem != null) {
@@ -201,10 +239,10 @@ object AssistantEngine {
             }
         }
 
-        // 10. Target CGPA / Required GPA calculation
-        if (containsAny(query, "target", "required", "next semester", "chahiye", "3.5", "target cgpa", "bano", "bana")) {
+        // 12. Target CGPA / Required GPA calculation
+        if (containsMatch(normalized, "target") || containsMatch(normalized, "required") || containsMatch(normalized, "next semester") || containsMatch(normalized, "chahiye") || containsMatch(normalized, "target cgpa")) {
             lastTopic = "target"
-            val targetCgpa = parseTargetFromQuery(query) ?: goalConfig.targetCgpa
+            val targetCgpa = parseTargetFromQuery(normalized) ?: goalConfig.targetCgpa
             val plannedCredits = goalConfig.plannedUpcomingCredits
             val req = GpaCalculator.calculateRequiredNextGpa(
                 currentQualityPoints = overview.totalQualityPoints,
@@ -220,31 +258,112 @@ object AssistantEngine {
             }
         }
 
-        // 11. CGPA & Overall Summary
-        if (containsAny(query, "cgpa", "overall gpa", "current gpa", "my gpa")) {
+        // 13. CGPA & Overall Summary
+        if (containsMatch(normalized, "cgpa") || containsMatch(normalized, "overall gpa") || containsMatch(normalized, "current gpa") || containsMatch(normalized, "my gpa")) {
             lastTopic = "cgpa"
             val cgpaStr = GpaCalculator.formatGpa(overview.currentCgpa, decimalPlaces)
             val pctStr = GpaCalculator.formatPercentage(overview.overallPercentage)
             return AssistantResponse("Your overall CGPA is $cgpaStr ($pctStr), based on ${overview.countedSemestersCount} counted semester(s) and ${GpaCalculator.formatMarks(overview.completedCreditHours)} completed credit hours.")
         }
 
-        // 12. Credit Hours
-        if (containsAny(query, "credit", "credits", "ch", "kitne credit")) {
+        // 14. Credit Hours
+        if (containsMatch(normalized, "credit") || containsMatch(normalized, "credits") || containsMatch(normalized, "ch")) {
             lastTopic = "credits"
             val totalCr = GpaCalculator.formatMarks(overview.totalCreditHours)
             val compCr = GpaCalculator.formatMarks(overview.completedCreditHours)
             return AssistantResponse("Completed Credits: $compCr (out of $totalCr total registered credit hours).")
         }
 
-        // Fallback for unrecognized messages
-        return AssistantResponse(
-            text = "I couldn't understand that. Tap the (i) icon for examples.",
-            suggestions = emptyList()
-        )
+        // Unrecognized query: suggest 3 closest intents in user's language
+        val fallbackText = if (isUrdu) {
+            "Mujhe yeh samajh nahi aaya. Kya aap yeh poochna chahte thay:"
+        } else {
+            "I'm not sure I got that. Did you mean:"
+        }
+        val suggestions = if (isUrdu) {
+            listOf("Tamam semesters ki fehrist", "Kul kitne semester hain", "Sab se ache paper")
+        } else {
+            listOf("List of all semesters", "Total number of semesters", "Best performing papers")
+        }
+
+        return AssistantResponse(text = fallbackText, suggestions = suggestions)
     }
 
-    private fun containsAny(text: String, vararg keywords: String): Boolean {
-        return keywords.any { text.contains(it) }
+    private fun normalizeText(text: String): String {
+        val clean = text.lowercase(Locale.US)
+            .replace(Regex("[^a-z0-9\\s]"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+
+        val words = clean.split(" ").filter { it.isNotBlank() }
+        val mapped = words.map { word ->
+            when (word) {
+                "sem", "sems", "semesters", "semestrs", "term", "terms" -> "semester"
+                "subjects", "papers", "paper", "courses", "course", "sub", "subs", "subjcts" -> "subject"
+                "currentgpa", "overallgpa" -> "cgpa"
+                "ch", "credit", "credits" -> "credit"
+                "number", "numbers", "marks", "mark", "score" -> "marks"
+                "percent", "pct" -> "percentage"
+                "kitne", "kitnay", "kitni", "count" -> "total"
+                "dikhao", "batao", "sunao", "show", "give" -> "list"
+                else -> word
+            }
+        }
+        return mapped.joinToString(" ")
+    }
+
+    private fun isRomanUrdu(text: String): Boolean {
+        val lower = text.lowercase(Locale.US)
+        val urduWords = listOf("kya", "hai", "hain", "ka", "ke", "ki", "ko", "mein", "me", "aaya", "kaise", "kitne", "kitnay", "batao", "dikhao", "sab", "tamam", "bohot", "shukriya", "shamil")
+        return urduWords.any { lower.contains(it) }
+    }
+
+    private fun checkSmallTalk(text: String, isUrdu: Boolean): String? {
+        if (containsMatch(text, "hello") || containsMatch(text, "hi") || containsMatch(text, "salam") || containsMatch(text, "hey")) {
+            return if (isUrdu) "Walaikum Assalam! Main aap ka Academic Assistant hoon. Kese madad karoon?" else "Hello! I am your Academic Assistant. How can I help you today?"
+        }
+        if (containsMatch(text, "how are you") || containsMatch(text, "kya haal hai") || containsMatch(text, "kaise ho")) {
+            return if (isUrdu) "Main bilkul theek hoon! Aap ka GPA kaisa chal raha hai?" else "I'm doing great! How is your academic preparation going?"
+        }
+        if (containsMatch(text, "who made you") || containsMatch(text, "who created you") || containsMatch(text, "what is your name") || containsMatch(text, "who are you")) {
+            return "I am the Smart GPA Manager Academic Assistant, built to help you track and improve your grades!"
+        }
+        if (containsMatch(text, "thanks") || containsMatch(text, "thank you") || containsMatch(text, "shukriya")) {
+            return if (isUrdu) "Aap ka buhut shukriya! Koi aur sawal ho toh zaroor poochen." else "You're welcome! Feel free to ask anything else about your grades."
+        }
+        return null
+    }
+
+    private fun containsMatch(text: String, keyword: String): Boolean {
+        return text.contains(keyword) || levenshteinMatch(text, keyword)
+    }
+
+    private fun levenshteinMatch(text: String, target: String): Boolean {
+        val words = text.split(" ")
+        val targetWords = target.split(" ")
+        for (tw in targetWords) {
+            val matched = words.any { w ->
+                if (tw.length in 4..6) levenshteinDistance(w, tw) <= 1
+                else if (tw.length >= 7) levenshteinDistance(w, tw) <= 2
+                else false
+            }
+            if (!matched) return false
+        }
+        return true
+    }
+
+    private fun levenshteinDistance(s1: String, s2: String): Int {
+        val dp = IntArray(s2.length + 1) { it }
+        for (i in 1..s1.length) {
+            var lastValue = i - 1
+            dp[0] = i
+            for (j in 1..s2.length) {
+                val newValue = if (s1[i - 1] == s2[j - 1]) lastValue else minOf(dp[j] + 1, dp[j - 1] + 1, lastValue + 1)
+                lastValue = dp[j]
+                dp[j] = newValue
+            }
+        }
+        return dp[s2.length]
     }
 
     private fun parseTargetFromQuery(text: String): Double? {
@@ -256,14 +375,14 @@ object AssistantEngine {
         val matches = Regex("(?:semester|sem|s)\\s*(\\d+)").findAll(text).mapNotNull { it.groupValues[1].toIntOrNull() }.toList()
         if (matches.isNotEmpty()) return matches.last()
 
-        if (text.contains("1st") || text.contains("pehla")) return 1
-        if (text.contains("2nd") || text.contains("dusra") || text.contains("doosra")) return 2
-        if (text.contains("3rd") || text.contains("teesra")) return 3
-        if (text.contains("4th") || text.contains("chautha")) return 4
-        if (text.contains("5th") || text.contains("pachwa")) return 5
-        if (text.contains("6th") || text.contains("chatha")) return 6
-        if (text.contains("7th") || text.contains("satwa")) return 7
-        if (text.contains("8th") || text.contains("athwa")) return 8
+        if (text.contains("1st") || text.contains("pehla") || text.contains("one")) return 1
+        if (text.contains("2nd") || text.contains("dusra") || text.contains("doosra") || text.contains("two")) return 2
+        if (text.contains("3rd") || text.contains("teesra") || text.contains("three")) return 3
+        if (text.contains("4th") || text.contains("chautha") || text.contains("four")) return 4
+        if (text.contains("5th") || text.contains("pachwa") || text.contains("five")) return 5
+        if (text.contains("6th") || text.contains("chatha") || text.contains("six")) return 6
+        if (text.contains("7th") || text.contains("satwa") || text.contains("seven")) return 7
+        if (text.contains("8th") || text.contains("athwa") || text.contains("eight")) return 8
         return null
     }
 }
