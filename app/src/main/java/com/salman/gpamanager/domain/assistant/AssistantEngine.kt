@@ -208,19 +208,7 @@ object AssistantEngine {
             return AssistantResponse("Your overall average marks across all graded subjects is ${GpaCalculator.formatPercentage(avgMarks)}.")
         }
 
-        // 10. Specific Subject Lookup by Name
-        val matchedSubject = allGradedSubjects.find { subInfo ->
-            val name = normalizeText(subInfo.subject.name)
-            name.isNotBlank() && (normalized.contains(name) || (name.length >= 3 && normalized.contains(name.take(4))))
-        }
-        if (matchedSubject != null && !containsMatch(normalized, "semester") && !containsMatch(normalized, "cgpa")) {
-            lastTopic = "subject"
-            val sub = matchedSubject.subject
-            val text = "${sub.name} (${matchedSubject.semesterName}): Marks ${GpaCalculator.formatMarks(sub.totalMarks)} (${GpaCalculator.formatPercentage(sub.percentage)}), GPA ${GpaCalculator.formatGpa(sub.calculatedGpa, decimalPlaces)}, Grade ${sub.gradeLetter}, ${sub.creditHours.toInt()} CH."
-            return AssistantResponse(text, subjectItems = listOf(matchedSubject))
-        }
-
-        // 11. Specific Semester Lookup
+        // 10. Specific Semester Lookup
         val semNum = parseSemesterNumber(normalized)
         if (semNum != null) {
             val targetSem = semesters.find { it.semester.semesterNumber == semNum || it.semester.name.contains("$semNum", ignoreCase = true) }
@@ -237,6 +225,18 @@ object AssistantEngine {
                     subjectItems = semSubjects
                 )
             }
+        }
+
+        // 11. Specific Subject Lookup by Name
+        val matchedSubject = allGradedSubjects.find { subInfo ->
+            val name = normalizeText(subInfo.subject.name)
+            name.isNotBlank() && (normalized.contains(name) || (name.length >= 3 && normalized.contains(name.take(4))))
+        }
+        if (matchedSubject != null && !containsMatch(normalized, "semester") && !containsMatch(normalized, "cgpa")) {
+            lastTopic = "subject"
+            val sub = matchedSubject.subject
+            val text = "${sub.name} (${matchedSubject.semesterName}): Marks ${GpaCalculator.formatMarks(sub.totalMarks)} (${GpaCalculator.formatPercentage(sub.percentage)}), GPA ${GpaCalculator.formatGpa(sub.calculatedGpa, decimalPlaces)}, Grade ${sub.gradeLetter}, ${sub.creditHours.toInt()} CH."
+            return AssistantResponse(text, subjectItems = listOf(matchedSubject))
         }
 
         // 12. Target CGPA / Required GPA calculation
@@ -291,7 +291,7 @@ object AssistantEngine {
 
     private fun normalizeText(text: String): String {
         val clean = text.lowercase(Locale.US)
-            .replace(Regex("[^a-z0-9\\s]"), " ")
+            .replace(Regex("[^a-z0-9\\.\\s]"), " ")
             .replace(Regex("\\s+"), " ")
             .trim()
 
@@ -301,7 +301,7 @@ object AssistantEngine {
                 "sem", "sems", "semesters", "semestrs", "term", "terms" -> "semester"
                 "subjects", "papers", "paper", "courses", "course", "sub", "subs", "subjcts" -> "subject"
                 "currentgpa", "overallgpa" -> "cgpa"
-                "ch", "credit", "credits" -> "credit"
+                "ch", "credits" -> "credit"
                 "number", "numbers", "marks", "mark", "score" -> "marks"
                 "percent", "pct" -> "percentage"
                 "kitne", "kitnay", "kitni", "count" -> "total"
@@ -335,21 +335,17 @@ object AssistantEngine {
     }
 
     private fun containsMatch(text: String, keyword: String): Boolean {
-        return text.contains(keyword) || levenshteinMatch(text, keyword)
-    }
-
-    private fun levenshteinMatch(text: String, target: String): Boolean {
-        val words = text.split(" ")
-        val targetWords = target.split(" ")
-        for (tw in targetWords) {
-            val matched = words.any { w ->
-                if (tw.length in 4..6) levenshteinDistance(w, tw) <= 1
-                else if (tw.length >= 7) levenshteinDistance(w, tw) <= 2
-                else false
-            }
-            if (!matched) return false
+        if (keyword.length <= 3) {
+            val words = text.split(" ")
+            return words.contains(keyword)
         }
-        return true
+        if (text.contains(keyword)) return true
+        val words = text.split(" ")
+        return words.any { w ->
+            if (keyword.length in 4..6) levenshteinDistance(w, keyword) <= 1
+            else if (keyword.length >= 7) levenshteinDistance(w, keyword) <= 2
+            else false
+        }
     }
 
     private fun levenshteinDistance(s1: String, s2: String): Int {

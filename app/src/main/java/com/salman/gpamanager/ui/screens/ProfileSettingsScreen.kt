@@ -1,6 +1,7 @@
 package com.salman.gpamanager.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -16,7 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -28,11 +28,6 @@ import androidx.compose.material.icons.outlined.Feedback
 import androidx.compose.material.icons.outlined.GroupAdd
 import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.foundation.background
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.sp
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.CloudUpload
@@ -48,48 +43,46 @@ import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.salman.gpamanager.data.local.entity.BackupSnapshotEntity
 import com.salman.gpamanager.domain.calculator.GpaCalculator
 import com.salman.gpamanager.domain.model.AppThemeMode
 import com.salman.gpamanager.domain.model.GpaScaleEntry
 import com.salman.gpamanager.domain.model.UserPreferencesState
 import com.salman.gpamanager.domain.model.UserProfile
-import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProfileSettingsScreen(
     contentPadding: PaddingValues,
@@ -104,7 +97,7 @@ fun ProfileSettingsScreen(
     onGpaDecimalsChange: (Int) -> Unit,
     onSyncCloudNow: () -> Unit,
     onRestoreCloudNow: () -> Unit,
-    onSaveGpaScale: (List<GpaScaleEntry>?) -> Unit,
+    onSaveGpaScale: (List<GpaScaleEntry>) -> Unit,
     onResetGpaScale: () -> Unit,
     onCreateSnapshot: (label: String) -> Unit,
     onRestoreSnapshot: (BackupSnapshotEntity) -> Unit,
@@ -118,7 +111,6 @@ fun ProfileSettingsScreen(
     onLogout: () -> Unit
 ) {
     val dateFormat = remember { SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.US) }
-    val scope = rememberCoroutineScope()
 
     var showEditProfileDialog by remember(user.id) { mutableStateOf(false) }
     var showChangePasswordDialog by remember(user.id) { mutableStateOf(false) }
@@ -131,7 +123,6 @@ fun ProfileSettingsScreen(
     var isSendingFeedback by remember(user.id) { mutableStateOf(false) }
     var feedbackError by remember(user.id) { mutableStateOf<String?>(null) }
 
-    // Phase 7: Collapsed Advanced Section
     var showAdvancedSection by remember(user.id) { mutableStateOf(false) }
 
     LazyColumn(
@@ -148,29 +139,34 @@ fun ProfileSettingsScreen(
         item {
             Card(
                 shape = RoundedCornerShape(22.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
                     modifier = Modifier.padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
                             Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = MaterialTheme.colorScheme.primary
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                shape = CircleShape,
+                                modifier = Modifier.size(48.dp)
                             ) {
-                                Icon(
-                                    Icons.Rounded.Person,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onPrimary,
-                                    modifier = Modifier.padding(10.dp).size(28.dp)
-                                )
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Person,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onPrimaryContainer
+                                    )
+                                }
                             }
                             Column {
                                 Text(
@@ -179,72 +175,157 @@ fun ProfileSettingsScreen(
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
-                                    text = "Roll: ${user.rollNumber}",
+                                    text = if (user.isGuest) "Guest Mode (Offline)" else user.gmail,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Text(
-                                    text = user.gmail,
-                                    style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
-                        IconButton(onClick = { showEditProfileDialog = true }) {
-                            Icon(Icons.Rounded.Edit, contentDescription = "Edit Profile")
+
+                        if (!user.isGuest) {
+                            IconButton(onClick = { showEditProfileDialog = true }) {
+                                Icon(Icons.Rounded.Edit, contentDescription = "Edit Profile")
+                            }
                         }
                     }
 
-                    if (user.isGuest) {
+                    if (!user.isGuest) {
                         Surface(
-                            color = MaterialTheme.colorScheme.secondaryContainer,
-                            shape = RoundedCornerShape(10.dp)
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text(
-                                text = "Guest Mode (Offline Only)",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                            )
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("Roll / Reg No: ${user.rollNumber}", style = MaterialTheme.typography.bodySmall)
+                                TextButton(onClick = { showChangePasswordDialog = true }) {
+                                    Text("Change Password", style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
+                        }
+                    }
+
+                    Button(
+                        onClick = onLogout,
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null, tint = MaterialTheme.colorScheme.onErrorContainer)
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = if (user.isGuest) "Exit Guest Mode" else "Sign Out",
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+        }
+
+        // Quick Settings Card (Theme, Decimals)
+        item {
+            Card(
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(Icons.Rounded.Palette, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Text("Appearance & Settings", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("App Theme", style = MaterialTheme.typography.bodyMedium)
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            AppThemeMode.entries.forEach { mode ->
+                                Button(
+                                    onClick = { onThemeModeChange(mode) },
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = if (preferences.themeMode == mode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        contentColor = if (preferences.themeMode == mode) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+                                    ),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                    shape = RoundedCornerShape(8.dp),
+                                    modifier = Modifier.height(32.dp)
+                                ) {
+                                    Text(mode.label, style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("GPA Decimal Places", style = MaterialTheme.typography.bodyMedium)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf(2, 3).forEach { p ->
+                                Button(
+                                    onClick = { onGpaDecimalsChange(p) },
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = if (preferences.gpaDecimalPlaces == p) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        contentColor = if (preferences.gpaDecimalPlaces == p) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+                                    ),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                    shape = RoundedCornerShape(8.dp),
+                                    modifier = Modifier.height(32.dp)
+                                ) {
+                                    Text("$p Decimals", style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
                         }
                     }
                 }
             }
         }
 
-        // Cloud Backup Row (Phase 7)
-        item {
-            Card(
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                elevation = CardDefaults.cardElevation(defaultElevation = 1.5.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+        // Cloud Sync / Backup Card (if registered user)
+        if (!user.isGuest) {
+            item {
+                Card(
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Icon(Icons.Rounded.Cloud, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(Icons.Rounded.Cloud, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Text("Cloud Backup & Sync", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        }
+
                         Text(
-                            text = "Cloud Backup",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
+                            text = if (user.lastSyncedAt != null) {
+                                "Last synced: ${dateFormat.format(Date(user.lastSyncedAt))}"
+                            } else {
+                                "Cloud sync enabled (auto-backup active)"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                    }
 
-                    val lastSyncStr = user.lastSyncedAt?.let { dateFormat.format(Date(it)) } ?: "Never synced"
-                    Text(
-                        text = if (user.isGuest) "Guest mode is local only. Log in to sync to cloud." else "Last Synced: $lastSyncStr",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-
-                    if (!user.isGuest) {
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Button(
                                 onClick = onSyncCloudNow,
@@ -252,21 +333,18 @@ fun ProfileSettingsScreen(
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier.weight(1f)
                             ) {
-                                if (isSyncingCloud) {
-                                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                                } else {
-                                    Icon(Icons.Rounded.CloudUpload, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text("Sync Now")
-                                }
+                                Icon(Icons.Rounded.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Sync Now")
                             }
+
                             OutlinedButton(
                                 onClick = onRestoreCloudNow,
                                 enabled = !isSyncingCloud,
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier.weight(1f)
                             ) {
-                                Icon(Icons.Rounded.CloudDownload, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Icon(Icons.Rounded.CloudDownload, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
                                 Text("Restore")
                             }
@@ -276,101 +354,11 @@ fun ProfileSettingsScreen(
             }
         }
 
-        // Appearance & Preferences
-        item {
-            Card(
-                shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier.padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(Icons.Rounded.Palette, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-                        Text(
-                            text = "Theme & Display",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-
-                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                        AppThemeMode.entries.forEachIndexed { idx, mode ->
-                            SegmentedButton(
-                                selected = preferences.themeMode == mode,
-                                onClick = { onThemeModeChange(mode) },
-                                shape = SegmentedButtonDefaults.itemShape(idx, AppThemeMode.entries.size)
-                            ) {
-                                Text(mode.label, style = MaterialTheme.typography.labelSmall)
-                            }
-                        }
-                    }
-
-                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                        SegmentedButton(
-                            selected = preferences.gpaDecimalPlaces == 2,
-                            onClick = { onGpaDecimalsChange(2) },
-                            shape = SegmentedButtonDefaults.itemShape(0, 2)
-                        ) {
-                            Text("2 Decimals", style = MaterialTheme.typography.labelSmall)
-                        }
-                        SegmentedButton(
-                            selected = preferences.gpaDecimalPlaces == 3,
-                            onClick = { onGpaDecimalsChange(3) },
-                            shape = SegmentedButtonDefaults.itemShape(1, 2)
-                        ) {
-                            Text("3 Decimals", style = MaterialTheme.typography.labelSmall)
-                        }
-                    }
-                }
-            }
-        }
-
-        // Security / Account Actions
+        // Advanced Options Card (GPA Scale Editor, JSON Backup)
         item {
             Card(
                 shape = RoundedCornerShape(20.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                elevation = CardDefaults.cardElevation(defaultElevation = 1.5.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    if (!user.isGuest) {
-                        OutlinedButton(
-                            onClick = { showChangePasswordDialog = true },
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Icon(Icons.Rounded.Lock, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text("Change Account Password")
-                        }
-                    }
-
-                    Button(
-                        onClick = onLogout,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(if (user.isGuest) "Exit Guest Mode" else "Log Out")
-                    }
-                }
-            }
-        }
-
-        // Collapsed "Advanced" Section (Phase 7 & Phase 4 hidden scale editor)
-        item {
-            Card(
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
@@ -381,14 +369,16 @@ fun ProfileSettingsScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = "Advanced Options",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(Icons.Rounded.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Text("Advanced Options & Scale", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        }
                         Icon(
                             imageVector = if (showAdvancedSection) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                            contentDescription = "Toggle Advanced"
+                            contentDescription = null
                         )
                     }
 
@@ -397,45 +387,12 @@ fun ProfileSettingsScreen(
                             modifier = Modifier.padding(top = 12.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            HorizontalDivider()
-
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedButton(
-                                    onClick = onExportJsonBackup,
-                                    shape = RoundedCornerShape(12.dp),
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("Export JSON")
-                                }
-                                OutlinedButton(
-                                    onClick = onImportJsonBackup,
-                                    shape = RoundedCornerShape(12.dp),
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Icon(Icons.Rounded.Upload, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("Restore File")
-                                }
-                            }
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                            Button(
+                                onClick = { showGpaScaleEditor = true },
+                                shape = RoundedCornerShape(6.dp),
+                                modifier = Modifier.fillMaxWidth()
                             ) {
-                                Text(
-                                    text = if (user.gpaScale != null) "Custom Scale active" else "Default GPA scale",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = if (user.gpaScale != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                TextButton(
-                                    onClick = { showGpaScaleEditor = true }
-                                ) {
-                                    Text("GPA Scale", style = MaterialTheme.typography.labelSmall)
-                                }
+                                Text("Edit Custom GPA Scale")
                             }
 
                             if (user.gpaScale != null) {
@@ -458,7 +415,7 @@ fun ProfileSettingsScreen(
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 ProfileActionCard(
                     title = "Check for updates",
-                    subtitle = "Version 3.1.1 - You're up to date",
+                    subtitle = "Current Version 4.2.1",
                     icon = Icons.Outlined.SystemUpdate,
                     iconBgColor = MaterialTheme.colorScheme.primaryContainer,
                     iconTint = MaterialTheme.colorScheme.primary,
@@ -489,93 +446,85 @@ fun ProfileSettingsScreen(
                 }
             }
         }
+    }
 
-            if (showFeedbackDialog && !user.isGuest) {
-                AlertDialog(
-                    onDismissRequest = { if (!isSendingFeedback) showFeedbackDialog = false },
-                    title = { Text("Send Feedback") },
-                    text = {
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("Write your comment or suggestions:", style = MaterialTheme.typography.bodySmall)
-                            OutlinedTextField(
-                                value = feedbackComment,
-                                onValueChange = { text ->
-                                    if (text.length <= 1000) {
-                                        feedbackComment = text
-                                        feedbackError = null
-                                    }
-                                },
-                                placeholder = { Text("Type here...") },
-                                minLines = 3,
-                                maxLines = 6,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.End
-                            ) {
-                                Text(
-                                    text = "${feedbackComment.length}/1000",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (feedbackComment.length > 1000) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            if (feedbackError != null) {
-                                Surface(
-                                    color = MaterialTheme.colorScheme.errorContainer,
-                                    shape = RoundedCornerShape(8.dp),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Text(
-                                        text = feedbackError!!,
-                                        color = MaterialTheme.colorScheme.onErrorContainer,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        modifier = Modifier.padding(8.dp)
-                                    )
-                                }
-                            }
-                        }
-                    },
-                    confirmButton = {
-                        Button(
-                            onClick = {
-                                val clean = feedbackComment.trim()
-                                if (clean.isBlank()) {
-                                    feedbackError = "Feedback message cannot be empty."
-                                    return@Button
-                                }
-                                isSendingFeedback = true
+    if (showFeedbackDialog && !user.isGuest) {
+        AlertDialog(
+            onDismissRequest = { if (!isSendingFeedback) showFeedbackDialog = false },
+            title = { Text("Send Feedback") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Write your comment or suggestions:", style = MaterialTheme.typography.bodySmall)
+                    OutlinedTextField(
+                        value = feedbackComment,
+                        onValueChange = { text ->
+                            if (text.length <= 1000) {
+                                feedbackComment = text
                                 feedbackError = null
-                                onSendFeedback(clean) { err ->
-                                    isSendingFeedback = false
-                                    if (err == null) {
-                                        feedbackComment = ""
-                                        showFeedbackDialog = false
-                                    } else {
-                                        feedbackError = err
-                                    }
-                                }
-                            },
-                            enabled = !isSendingFeedback && feedbackComment.isNotBlank() && feedbackComment.length <= 1000
+                            }
+                        },
+                        placeholder = { Text("Type here...") },
+                        minLines = 3,
+                        maxLines = 6,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        Text(
+                            text = "${feedbackComment.length}/1000",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (feedbackComment.length > 1000) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    if (feedbackError != null) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.errorContainer,
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            if (isSendingFeedback) {
-                                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
-                                Spacer(Modifier.width(6.dp))
-                                Text("Sending...")
+                            Text(
+                                text = feedbackError!!,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.padding(8.dp)
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val clean = feedbackComment.trim()
+                        if (clean.isBlank()) {
+                            feedbackError = "Please enter your comment."
+                            return@Button
+                        }
+                        isSendingFeedback = true
+                        onSendFeedback(clean) { err ->
+                            isSendingFeedback = false
+                            if (err == null) {
+                                feedbackComment = ""
+                                showFeedbackDialog = false
                             } else {
-                                Text(if (feedbackError != null) "Retry" else "Send")
+                                feedbackError = err
                             }
                         }
                     },
-                    dismissButton = {
-                        TextButton(
-                            onClick = { showFeedbackDialog = false },
-                            enabled = !isSendingFeedback
-                        ) { Text("Cancel") }
-                    }
-                )
+                    enabled = !isSendingFeedback
+                ) {
+                    Text("Send")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showFeedbackDialog = false },
+                    enabled = !isSendingFeedback
+                ) { Text("Cancel") }
             }
-        }
+        )
     }
 
     if (showEditProfileDialog) {
@@ -604,8 +553,9 @@ fun ProfileSettingsScreen(
                     OutlinedTextField(
                         value = mail,
                         onValueChange = { mail = it },
-                        label = { Text("Email") },
+                        label = { Text("Email Address") },
                         singleLine = true,
+                        enabled = user.isGuest,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -613,7 +563,7 @@ fun ProfileSettingsScreen(
             confirmButton = {
                 Button(
                     onClick = {
-                        if (name.isNotBlank() && roll.isNotBlank()) {
+                        if (name.isNotBlank() && roll.isNotBlank() && mail.contains("@")) {
                             onUpdateProfile(name.trim(), roll.trim(), mail.trim())
                             showEditProfileDialog = false
                         }
@@ -728,25 +678,10 @@ private fun GpaScaleEditorSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(text = "GPA Scale Editor", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                TextButton(onClick = { showResetConfirmDialog = true }) {
-                    Text("Reset Default")
-                }
-            }
-
-            Text(
-                text = "Edit grading scale thresholds, GPA values, and letter grades. Recalculates all grades automatically.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Text("Edit Custom GPA Scale", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
 
             if (validationError != null) {
                 Surface(
@@ -754,130 +689,87 @@ private fun GpaScaleEditorSheet(
                     shape = RoundedCornerShape(8.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(
-                        text = validationError!!,
-                        color = MaterialTheme.colorScheme.onErrorContainer,
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.padding(8.dp)
-                    )
+                    Text(validationError!!, color = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.padding(8.dp))
                 }
             }
 
             LazyColumn(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(280.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                    .height(300.dp)
             ) {
                 itemsIndexed(entries) { index, entry ->
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         OutlinedTextField(
                             value = entry.minMarks.toString(),
-                            onValueChange = { str ->
-                                val v = (str.toIntOrNull() ?: 0).coerceIn(0, 100)
-                                val updated = entries.toMutableList()
-                                updated[index] = entry.copy(minMarks = v)
-                                entries = updated
-                                validationError = null
+                            onValueChange = { valStr ->
+                                val v = valStr.toIntOrNull() ?: 0
+                                entries = entries.toMutableList().also { it[index] = entry.copy(minMarks = v) }
                             },
                             label = { Text("Min %") },
-                            singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             modifier = Modifier.weight(1f)
                         )
-
                         OutlinedTextField(
                             value = entry.gpa.toString(),
-                            onValueChange = { str ->
-                                val v = (str.toDoubleOrNull() ?: 0.0).coerceAtLeast(0.0)
-                                val updated = entries.toMutableList()
-                                updated[index] = entry.copy(gpa = v)
-                                entries = updated
-                                validationError = null
+                            onValueChange = { valStr ->
+                                val v = valStr.toDoubleOrNull() ?: 0.0
+                                entries = entries.toMutableList().also { it[index] = entry.copy(gpa = v) }
                             },
                             label = { Text("GPA") },
-                            singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             modifier = Modifier.weight(1f)
                         )
-
                         OutlinedTextField(
                             value = entry.gradeLetter,
-                            onValueChange = { str ->
-                                val updated = entries.toMutableList()
-                                updated[index] = entry.copy(gradeLetter = str.trim().uppercase())
-                                entries = updated
-                                validationError = null
+                            onValueChange = { valStr ->
+                                entries = entries.toMutableList().also { it[index] = entry.copy(gradeLetter = valStr) }
                             },
                             label = { Text("Grade") },
-                            singleLine = true,
-                            modifier = Modifier.weight(0.9f)
+                            modifier = Modifier.weight(1f)
                         )
-
                         IconButton(
                             onClick = {
                                 if (entries.size > 1) {
-                                    val updated = entries.toMutableList()
-                                    updated.removeAt(index)
-                                    entries = updated
-                                } else {
-                                    validationError = "Scale must contain at least one row."
+                                    entries = entries.toMutableList().also { it.removeAt(index) }
                                 }
-                            },
-                            modifier = Modifier.size(32.dp)
+                            }
                         ) {
-                            Icon(Icons.Rounded.Delete, contentDescription = "Delete Row", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Rounded.Delete, contentDescription = "Remove")
                         }
                     }
                 }
             }
 
-            OutlinedButton(
-                onClick = {
-                    val lowestMin = ((entries.minOfOrNull { it.minMarks } ?: 50) - 5).coerceAtLeast(0)
-                    entries = entries + GpaScaleEntry(minMarks = lowestMin, gpa = 1.0, gradeLetter = "D")
-                },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(4.dp))
-                Text("Add Scale Row")
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                OutlinedButton(
-                    onClick = onDismiss,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text("Cancel")
-                }
-
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
                     onClick = {
-                        val minMarksList = entries.map { it.minMarks }
-                        if (minMarksList.distinct().size != minMarksList.size) {
-                            validationError = "Duplicate minimum marks threshold found."
-                            return@Button
-                        }
-                        if (entries.any { it.minMarks < 0 || it.minMarks > 100 }) {
-                            validationError = "Marks threshold must be between 0 and 100."
-                            return@Button
-                        }
-                        if (entries.any { it.gpa < 0.0 }) {
-                            validationError = "GPA cannot be negative."
-                            return@Button
-                        }
-                        if (entries.any { it.gradeLetter.isBlank() }) {
-                            validationError = "Grade letter required for all rows."
-                            return@Button
-                        }
+                        val minMark = (entries.minOfOrNull { it.minMarks } ?: 50) - 5
+                        entries = entries + GpaScaleEntry(minMarks = minMark.coerceAtLeast(0), gpa = 1.0, gradeLetter = "D")
+                    },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Rounded.Add, contentDescription = null)
+                    Spacer(Modifier.width(4.dp))
+                    Text("Add Row")
+                }
+
+                OutlinedButton(
+                    onClick = { showResetConfirmDialog = true },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Reset Default")
+                }
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = {
                         val sorted = entries.sortedByDescending { it.minMarks }
                         onSaveScale(sorted)
                     },
@@ -894,7 +786,7 @@ private fun GpaScaleEditorSheet(
         AlertDialog(
             onDismissRequest = { showResetConfirmDialog = false },
             title = { Text("Reset GPA Scale?") },
-            text = { Text("Reset to default formula? All subject GPAs will be recalculated.") },
+            text = { Text("Reset to official default GPA formula?") },
             confirmButton = {
                 Button(
                     onClick = {
@@ -917,8 +809,8 @@ private fun ProfileActionCard(
     title: String,
     subtitle: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
-    iconBgColor: androidx.compose.ui.graphics.Color,
-    iconTint: androidx.compose.ui.graphics.Color,
+    iconBgColor: Color,
+    iconTint: Color,
     onClick: () -> Unit,
     showDotBadge: Boolean = false,
     modifier: Modifier = Modifier

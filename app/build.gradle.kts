@@ -17,10 +17,10 @@ android {
 
     defaultConfig {
         applicationId = "com.salman.gpamanager"
-        minSdk = 29
+        minSdk = 26
         targetSdk = 37
-        versionCode = 5
-        versionName = "4.0.1"
+        versionCode = 6
+        versionName = "4.2.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -30,22 +30,37 @@ android {
         val keystoreProperties = Properties().apply {
             load(FileInputStream(keystorePropertiesFile))
         }
+        val rawStoreFile = keystoreProperties.getProperty("storeFile") ?: ""
+
+        if (rawStoreFile.isBlank()) {
+            throw GradleException("keystore.properties is missing storeFile property. Exact format required: storeFile=D:/_LabHub/AndriodStudio/apk/keys/smartgpa.jks")
+        }
+        if (rawStoreFile.startsWith("\"") || rawStoreFile.startsWith("'") || rawStoreFile.endsWith("\"") || rawStoreFile.endsWith("'")) {
+            throw GradleException("storeFile in keystore.properties must not be quoted. Exact format required: storeFile=D:/_LabHub/AndriodStudio/apk/keys/smartgpa.jks")
+        }
+        if (rawStoreFile.contains("\\")) {
+            throw GradleException("storeFile in keystore.properties must use forward slashes (/), not backslashes (\\). Exact format required: storeFile=D:/_LabHub/AndriodStudio/apk/keys/smartgpa.jks")
+        }
+
+        val resolvedStoreFile = file(rawStoreFile)
+        if (!resolvedStoreFile.exists()) {
+            throw GradleException("Keystore file not found at: ${resolvedStoreFile.absolutePath}. Exact format required: storeFile=D:/_LabHub/AndriodStudio/apk/keys/smartgpa.jks")
+        }
+
         signingConfigs {
             create("release") {
-                storeFile = rootProject.file(keystoreProperties.getProperty("storeFile") ?: "keystore.jks")
+                storeFile = resolvedStoreFile
                 storePassword = keystoreProperties.getProperty("storePassword")
                 keyAlias = keystoreProperties.getProperty("keyAlias")
                 keyPassword = keystoreProperties.getProperty("keyPassword")
+                enableV1Signing = true
+                enableV2Signing = true
             }
         }
     }
 
     buildTypes {
         release {
-            optimization {
-                enable = true
-                packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
-            }
             if (keystorePropertiesFile.exists()) {
                 signingConfig = signingConfigs.getByName("release")
             }

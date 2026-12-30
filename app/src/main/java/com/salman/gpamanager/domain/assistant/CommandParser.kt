@@ -347,14 +347,14 @@ object CommandParser {
         val numWordMatch = Regex("(?i)\\b(\\d+)(?:st|nd|rd|th)?\\s+semester\\b").find(lower)
         if (numWordMatch != null) return numWordMatch.groupValues[1].toIntOrNull()
 
-        if (lower.contains("1st") || lower.contains("pehla") || lower.contains("pehlay")) return 1
-        if (lower.contains("2nd") || lower.contains("dusra") || lower.contains("doosra")) return 2
-        if (lower.contains("3rd") || lower.contains("teesra")) return 3
-        if (lower.contains("4th") || lower.contains("chautha")) return 4
-        if (lower.contains("5th") || lower.contains("pachwa") || lower.contains("paanchwa")) return 5
-        if (lower.contains("6th") || lower.contains("chatha")) return 6
-        if (lower.contains("7th") || lower.contains("satwa")) return 7
-        if (lower.contains("8th") || lower.contains("athwa")) return 8
+        if (lower.contains("1st") || lower.contains("first") || lower.contains("one")) return 1
+        if (lower.contains("2nd") || lower.contains("second") || lower.contains("two")) return 2
+        if (lower.contains("3rd") || lower.contains("third") || lower.contains("three")) return 3
+        if (lower.contains("4th") || lower.contains("fourth") || lower.contains("four")) return 4
+        if (lower.contains("5th") || lower.contains("fifth") || lower.contains("five")) return 5
+        if (lower.contains("6th") || lower.contains("sixth") || lower.contains("six")) return 6
+        if (lower.contains("7th") || lower.contains("seventh") || lower.contains("seven")) return 7
+        if (lower.contains("8th") || lower.contains("eighth") || lower.contains("eight")) return 8
 
         val trailingNum = Regex("(?i)\\bsemester\\s+(\\d+)\\b").find(lower)
         if (trailingNum != null) return trailingNum.groupValues[1].toIntOrNull()
@@ -372,7 +372,7 @@ object CommandParser {
 
     private fun parseFlexibleAddSubjectCommand(segment: String): AssistantCommand.AddSubject? {
         val lower = segment.lowercase(Locale.US).trim()
-        if (!containsAny(lower, "add", "create", "new", "insert", "put", "jodo", "shamil", "daalo", "banao")) {
+        if (!containsAny(lower, "add", "create", "new", "insert", "put")) {
             return null
         }
 
@@ -381,7 +381,7 @@ object CommandParser {
         // 1. Extract Semester Number
         val semNum = parseSemesterNumber(working)
         if (semNum != null) {
-            val semClauseRegex = Regex("(?i)\\b(in|into|to|for|of|mein|me|ke andar|ko)?\\s*(semester|sem|\\bs\\b|semester no)\\s*$semNum\\b|\\b(semester|sem|\\bs\\b|semester no)\\s*$semNum\\s*(in|into|to|for|of|mein|me|ke andar|ko)?\\b|\\b$semNum(?:st|nd|rd|th)?\\s+semester\\b")
+            val semClauseRegex = Regex("(?i)\\b(in|into|to|for|of)?\\s*(semester|sem|\\bs\\b|semester no)\\s*$semNum\\b|\\b(semester|sem|\\bs\\b|semester no)\\s*$semNum\\s*(in|into|to|for|of)?\\b|\\b$semNum(?:st|nd|rd|th)?\\s+semester\\b")
             working = semClauseRegex.replace(working, " ")
         }
 
@@ -408,9 +408,9 @@ object CommandParser {
 
         // 4. Extract Subject Name from remaining working text
         val keywordsToRemove = listOf(
-            "add", "create", "new", "insert", "put", "jodo", "shamil", "daalo", "banao", "karo", "kar do",
+            "add", "create", "new", "insert", "put",
             "subject", "course", "paper", "marks", "mark", "number", "numbers", "ch", "credit", "credits", "hours",
-            "in", "into", "to", "for", "of", "mein", "me", "ke", "ko", "ke andar"
+            "in", "into", "to", "for", "of"
         )
 
         var cleanName = working

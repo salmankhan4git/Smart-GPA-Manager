@@ -185,7 +185,8 @@ class AssistantViewModelTest {
         val list = harness.messages.value
         assertFalse(harness.isThinking.value)
         val reply = list.last()
-        assertTrue(reply.text.contains("couldn't understand"))
+        assertEquals(3, reply.suggestions.size)
+        assertTrue(reply.text.contains("sure I got that"))
     }
 
     @Test

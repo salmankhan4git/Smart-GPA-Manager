@@ -9,6 +9,7 @@ import com.salman.gpamanager.domain.model.SubjectRecord
 import com.salman.gpamanager.domain.model.UserProfile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayOutputStream
@@ -36,61 +37,67 @@ class PdfExporterTest {
     }
 
     @Test
-    fun testDistributeSemestersAlgorithm() {
-        val s1 = createDummySemester(1L, 1, 3)
-        val s2 = createDummySemester(1L, 2, 3)
-        val s3 = createDummySemester(1L, 3, 3)
-        val s4 = createDummySemester(1L, 4, 3)
-        val s5 = createDummySemester(1L, 5, 3)
-        val s6 = createDummySemester(1L, 6, 3)
-        val s7 = createDummySemester(1L, 7, 3)
-        val s8 = createDummySemester(1L, 8, 3)
+    fun testBuildBandsExactPairing() {
+        val list8 = (1..8).map { createDummySemester(1L, it, 3) }
 
-        // n = 1
-        val dist1 = PdfExporter.distributeSemesters(listOf(s1))
-        assertFalse(dist1.isTwoColumn)
-        assertEquals(1, dist1.leftSemesters.size)
-        assertEquals(0, dist1.rightSemesters.size)
+        // N = 1
+        val bands1 = PdfExporter.buildBands(list8.take(1))
+        assertEquals(1, bands1.size)
+        assertEquals(1, bands1[0].left?.semester?.semester?.semesterNumber)
+        assertNull(bands1[0].right)
 
-        // n = 2
-        val dist2 = PdfExporter.distributeSemesters(listOf(s1, s2))
-        assertFalse(dist2.isTwoColumn)
-        assertEquals(2, dist2.leftSemesters.size)
+        // N = 2 -> (1|2)
+        val bands2 = PdfExporter.buildBands(list8.take(2))
+        assertEquals(1, bands2.size)
+        assertEquals(1, bands2[0].left?.semester?.semester?.semesterNumber)
+        assertEquals(2, bands2[0].right?.semester?.semester?.semesterNumber)
 
-        // n = 3
-        val dist3 = PdfExporter.distributeSemesters(listOf(s1, s2, s3))
-        assertFalse(dist3.isTwoColumn)
-        assertEquals(3, dist3.leftSemesters.size)
+        // N = 3 -> (1|3), (2|null)
+        val bands3 = PdfExporter.buildBands(list8.take(3))
+        assertEquals(2, bands3.size)
+        assertEquals(1, bands3[0].left?.semester?.semester?.semesterNumber)
+        assertEquals(3, bands3[0].right?.semester?.semester?.semesterNumber)
+        assertEquals(2, bands3[1].left?.semester?.semester?.semesterNumber)
+        assertNull(bands3[1].right)
 
-        // n = 4 -> 2 + 2
-        val dist4 = PdfExporter.distributeSemesters(listOf(s1, s2, s3, s4))
-        assertTrue(dist4.isTwoColumn)
-        assertEquals(2, dist4.leftSemesters.size)
-        assertEquals(2, dist4.rightSemesters.size)
+        // N = 4 -> (1|3), (2|4)
+        val bands4 = PdfExporter.buildBands(list8.take(4))
+        assertEquals(2, bands4.size)
+        assertEquals(1, bands4[0].left?.semester?.semester?.semesterNumber)
+        assertEquals(3, bands4[0].right?.semester?.semester?.semesterNumber)
+        assertEquals(2, bands4[1].left?.semester?.semester?.semesterNumber)
+        assertEquals(4, bands4[1].right?.semester?.semester?.semesterNumber)
 
-        // n = 5 -> 3 + 2
-        val dist5 = PdfExporter.distributeSemesters(listOf(s1, s2, s3, s4, s5))
-        assertTrue(dist5.isTwoColumn)
-        assertEquals(3, dist5.leftSemesters.size)
-        assertEquals(2, dist5.rightSemesters.size)
+        // N = 5 -> (1|4), (2|5), (3|null)
+        val bands5 = PdfExporter.buildBands(list8.take(5))
+        assertEquals(3, bands5.size)
+        assertEquals(1, bands5[0].left?.semester?.semester?.semesterNumber)
+        assertEquals(4, bands5[0].right?.semester?.semester?.semesterNumber)
+        assertEquals(2, bands5[1].left?.semester?.semester?.semesterNumber)
+        assertEquals(5, bands5[1].right?.semester?.semester?.semesterNumber)
+        assertEquals(3, bands5[2].left?.semester?.semester?.semesterNumber)
+        assertNull(bands5[2].right)
 
-        // n = 6 -> 3 + 3
-        val dist6 = PdfExporter.distributeSemesters(listOf(s1, s2, s3, s4, s5, s6))
-        assertTrue(dist6.isTwoColumn)
-        assertEquals(3, dist6.leftSemesters.size)
-        assertEquals(3, dist6.rightSemesters.size)
+        // N = 6 -> (1|4), (2|5), (3|6)
+        val bands6 = PdfExporter.buildBands(list8.take(6))
+        assertEquals(3, bands6.size)
+        assertEquals(1, bands6[0].left?.semester?.semester?.semesterNumber)
+        assertEquals(4, bands6[0].right?.semester?.semester?.semesterNumber)
 
-        // n = 7 -> 4 + 3
-        val dist7 = PdfExporter.distributeSemesters(listOf(s1, s2, s3, s4, s5, s6, s7))
-        assertTrue(dist7.isTwoColumn)
-        assertEquals(4, dist7.leftSemesters.size)
-        assertEquals(3, dist7.rightSemesters.size)
+        // N = 7 -> (1|5), (2|6), (3|7), (4|null)
+        val bands7 = PdfExporter.buildBands(list8.take(7))
+        assertEquals(4, bands7.size)
+        assertEquals(1, bands7[0].left?.semester?.semester?.semesterNumber)
+        assertEquals(5, bands7[0].right?.semester?.semester?.semesterNumber)
+        assertNull(bands7[3].right)
 
-        // n = 8 -> 4 + 4
-        val dist8 = PdfExporter.distributeSemesters(listOf(s1, s2, s3, s4, s5, s6, s7, s8))
-        assertTrue(dist8.isTwoColumn)
-        assertEquals(4, dist8.leftSemesters.size)
-        assertEquals(4, dist8.rightSemesters.size)
+        // N = 8 -> (1|5), (2|6), (3|7), (4|8)
+        val bands8 = PdfExporter.buildBands(list8)
+        assertEquals(4, bands8.size)
+        assertEquals(1, bands8[0].left?.semester?.semester?.semesterNumber)
+        assertEquals(5, bands8[0].right?.semester?.semester?.semesterNumber)
+        assertEquals(4, bands8[3].left?.semester?.semester?.semesterNumber)
+        assertEquals(8, bands8[3].right?.semester?.semester?.semesterNumber)
     }
 
     @Test

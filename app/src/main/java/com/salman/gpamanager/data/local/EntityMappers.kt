@@ -40,6 +40,7 @@ fun UserEntity.toDomain(): UserProfile = UserProfile(
     degreeName = degreeName,
     universityName = universityName,
     location = location,
+    totalDegreeCredits = totalDegreeCredits,
     gpaScale = parseGpaScale(gpaScaleJson),
     lastSyncedAt = lastSyncedAt,
     createdAt = createdAt

@@ -360,7 +360,8 @@ class AcademicRepository(
         session: String,
         degreeName: String,
         universityName: String,
-        location: String
+        location: String,
+        totalDegreeCredits: Int? = null
     ): Result<Unit> = runCatching {
         userDao.updateExtendedProfile(
             userId,
@@ -373,8 +374,13 @@ class AcademicRepository(
             session.trim(),
             degreeName.trim(),
             universityName.trim(),
-            location.trim()
+            location.trim(),
+            totalDegreeCredits
         )
+    }
+
+    suspend fun updateTotalDegreeCredits(userId: Long, totalCredits: Int?): Result<Unit> = runCatching {
+        userDao.updateTotalDegreeCredits(userId, totalCredits)
     }
 
     suspend fun updatePassword(

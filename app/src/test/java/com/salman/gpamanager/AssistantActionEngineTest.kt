@@ -50,10 +50,10 @@ class AssistantActionEngineTest {
         assertTrue(cmds1.first() is AssistantCommand.AddSemester)
         assertEquals(3, (cmds1.first() as AssistantCommand.AddSemester).semesterNumber)
 
-        val cmds2 = CommandParser.parse("naya semester banao")
+        val cmds2 = CommandParser.parse("create new semester")
         assertTrue(cmds2.first() is AssistantCommand.AddSemester)
 
-        val cmds3 = CommandParser.parse("Semester 2 mein Math add karo CH 3 marks 85")
+        val cmds3 = CommandParser.parse("add subject Math CH 3 marks 85 to semester 2")
         assertTrue(cmds3.first() is AssistantCommand.AddSubject)
         val addCmd = cmds3.first() as AssistantCommand.AddSubject
         assertEquals(2, addCmd.targetSemesterNumber)
@@ -66,7 +66,7 @@ class AssistantActionEngineTest {
         assertEquals("Math", (cmds4.first() as AssistantCommand.SetSubjectMarks).subjectName)
         assertEquals(90.0, (cmds4.first() as AssistantCommand.SetSubjectMarks).totalMarks!!, 0.01)
 
-        val cmds5 = CommandParser.parse("Physics ka CH 4 karo")
+        val cmds5 = CommandParser.parse("update Physics credit hours to 4")
         assertTrue(cmds5.first() is AssistantCommand.UpdateSubjectCreditHours)
         assertEquals("Physics", (cmds5.first() as AssistantCommand.UpdateSubjectCreditHours).subjectName)
         assertEquals(4.0, (cmds5.first() as AssistantCommand.UpdateSubjectCreditHours).creditHours, 0.01)
@@ -272,9 +272,8 @@ class AssistantActionEngineTest {
         val testSentences = listOf(
             "add subject maths marks 88 into semester 3",
             "add maths 88 in sem 3",
-            "semester 3 mein maths add karo marks 88",
-            "maths ke 88 marks semester 3 mein jodo",
-            "put Maths 3 CH 88 to semester 3"
+            "put Maths 3 CH 88 to semester 3",
+            "insert Maths 88 marks into semester 3"
         )
 
         for (sentence in testSentences) {
@@ -307,7 +306,7 @@ class AssistantActionEngineTest {
         assertTrue(res4.suggestions.isEmpty())
 
         val res5 = com.salman.gpamanager.domain.assistant.AssistantEngine.processQuery("unrecognized random query 123", semesters, overview, goal)
-        assertTrue(res5.suggestions.isEmpty())
-        assertEquals("I couldn't understand that. Tap the (i) icon for examples.", res5.text)
+        assertEquals(3, res5.suggestions.size)
+        assertTrue(res5.text.contains("sure I got that"))
     }
 }

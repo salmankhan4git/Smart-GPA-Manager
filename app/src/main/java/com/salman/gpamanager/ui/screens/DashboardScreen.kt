@@ -1,6 +1,7 @@
 package com.salman.gpamanager.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,17 +30,22 @@ import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -79,10 +85,18 @@ fun DashboardScreen(
     goalConfig: GpaGoalConfig,
     preferences: UserPreferencesState,
     onNavigateToSemesters: () -> Unit,
+    onUpdateTotalDegreeCredits: (Int?) -> Unit,
     onGuestRegisterClick: (() -> Unit)? = null
 ) {
     val decimals = preferences.gpaDecimalPlaces
     var selectedChart by remember(user.id) { mutableStateOf(DashboardChartType.SEMESTER_GPA) }
+    var showDegreeCreditsDialog by remember { mutableStateOf(false) }
+
+    val creditsPillValue = if (user.totalDegreeCredits != null) {
+        "${overview.completedCreditHours.toInt()}/${user.totalDegreeCredits}"
+    } else {
+        GpaCalculator.formatMarks(overview.completedCreditHours)
+    }
     val allSubjectsWithSem = remember(semesters) {
         semesters.flatMap { summary ->
             summary.subjects.map { subject ->
@@ -202,42 +216,18 @@ fun DashboardScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            // Left: Animated Ring
+                            // Left: Animated Ring with Percentage inside
                             CircularGpaGauge(
                                 gpa = overview.currentCgpa,
-                                decimalPlaces = decimals
+                                decimalPlaces = decimals,
+                                percentage = overview.overallPercentage
                             )
 
-                            // Right: CGPA header, % chip and 2x2 grid
+                            // Right: 2x2 grid of Mini Stat Tiles
                             Column(
                                 modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = "CGPA",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1
-                                    )
-                                    Surface(
-                                        color = MaterialTheme.colorScheme.primaryContainer,
-                                        shape = RoundedCornerShape(8.dp)
-                                    ) {
-                                        Text(
-                                            text = GpaCalculator.formatPercentage(overview.overallPercentage),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                        )
-                                    }
-                                }
-
                                 // 2x2 Grid of Mini Stat Tiles
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -245,8 +235,10 @@ fun DashboardScreen(
                                 ) {
                                     MiniStatPill(
                                         label = "Credits",
-                                        value = GpaCalculator.formatMarks(overview.completedCreditHours),
-                                        modifier = Modifier.weight(1f)
+                                        value = creditsPillValue,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clickable { showDegreeCreditsDialog = true }
                                     )
                                     MiniStatPill(
                                         label = "Latest Sem",
@@ -385,12 +377,23 @@ fun DashboardScreen(
                         modifier = Modifier.weight(1f),
                         compact = preferences.compactDashboard
                     )
+                    val totalDegree = user.totalDegreeCredits
+                    val completed = overview.completedCreditHours.toInt()
+                    val crValueText = if (totalDegree != null) "$completed / $totalDegree" else GpaCalculator.formatMarks(overview.completedCreditHours)
+                    val crSubtitleText = if (totalDegree != null) {
+                        val remain = maxOf(0, totalDegree - completed)
+                        if (completed >= totalDegree) "Degree completed" else "$remain remaining"
+                    } else {
+                        "Tap to set total"
+                    }
                     OverviewStatCard(
                         title = "Credit Hours",
-                        value = GpaCalculator.formatMarks(overview.totalCreditHours),
-                        subtitle = "${GpaCalculator.formatMarks(overview.completedCreditHours)} completed",
+                        value = crValueText,
+                        subtitle = crSubtitleText,
                         icon = Icons.Rounded.School,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable { showDegreeCreditsDialog = true },
                         compact = preferences.compactDashboard
                     )
                 }
@@ -528,6 +531,53 @@ fun DashboardScreen(
                 decimalPlaces = decimals
             )
         }
+    }
+
+    if (showDegreeCreditsDialog) {
+        var creditsInputText by remember { mutableStateOf(user.totalDegreeCredits?.toString() ?: "") }
+        AlertDialog(
+            onDismissRequest = { showDegreeCreditsDialog = false },
+            title = { Text("Total Degree Credits") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "Enter total required credit hours for your degree program (e.g. 130):",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    OutlinedTextField(
+                        value = creditsInputText,
+                        onValueChange = { text ->
+                            if (text.isEmpty() || (text.all { it.isDigit() } && (text.toIntOrNull() ?: 0) in 1..400)) {
+                                creditsInputText = text
+                            }
+                        },
+                        placeholder = { Text("e.g. 130") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val creditsVal = creditsInputText.toIntOrNull()
+                        onUpdateTotalDegreeCredits(creditsVal)
+                        showDegreeCreditsDialog = false
+                    }
+                ) {
+                    Text("Save")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        onUpdateTotalDegreeCredits(null)
+                        showDegreeCreditsDialog = false
+                    }
+                ) { Text("Clear / Reset") }
+            }
+        )
     }
 }
 

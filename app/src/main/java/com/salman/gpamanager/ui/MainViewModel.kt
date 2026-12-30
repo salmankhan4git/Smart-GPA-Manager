@@ -7,6 +7,7 @@ import androidx.core.content.FileProvider
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.salman.gpamanager.SmartGpaApplication
+import com.salman.gpamanager.data.export.DocxExporter
 import com.salman.gpamanager.data.export.PdfExporter
 import com.salman.gpamanager.data.export.XlsxExporter
 import com.salman.gpamanager.data.local.entity.BackupSnapshotEntity
@@ -403,18 +404,35 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         session: String,
         degreeName: String,
         universityName: String,
-        location: String
+        location: String,
+        totalDegreeCredits: Int? = null
     ) {
         val uid = uiState.value.activeUser?.id ?: return
         viewModelScope.launch {
             val res = repository.updateExtendedProfile(
-                uid, fullName, rollNumber, gmail, fatherName, cnicNumber, department, session, degreeName, universityName, location
+                uid, fullName, rollNumber, gmail, fatherName, cnicNumber, department, session, degreeName, universityName, location, totalDegreeCredits ?: uiState.value.activeUser?.totalDegreeCredits
             )
             localUiState.update {
                 it.copy(
                     statusMessage = res.fold(
                         onSuccess = { "Profile updated." },
                         onFailure = { e -> e.message ?: "Failed to update profile." }
+                    )
+                )
+            }
+        }
+    }
+
+    fun updateTotalDegreeCredits(totalCredits: Int?) {
+        val uid = uiState.value.activeUser?.id ?: return
+        viewModelScope.launch {
+            val res = repository.updateTotalDegreeCredits(uid, totalCredits)
+            triggerDebouncedCloudSync()
+            localUiState.update {
+                it.copy(
+                    statusMessage = res.fold(
+                        onSuccess = { "Total degree credits saved." },
+                        onFailure = { e -> e.message ?: "Failed to update credits." }
                     )
                 )
             }
@@ -977,6 +995,53 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     statusMessage = result.fold(
                         onSuccess = { "PDF report saved successfully." },
                         onFailure = { e -> "PDF export failed: ${e.message}" }
+                    )
+                )
+            }
+        }
+    }
+
+    fun shareDocxReport(targetSemesters: List<SemesterWithSubjects>? = null) {
+        val state = uiState.value
+        val user = state.activeUser ?: return
+        viewModelScope.launch {
+            val file = withContext(Dispatchers.IO) {
+                DocxExporter.exportDocxToCache(
+                    context = app,
+                    user = user,
+                    semesters = state.semesters,
+                    overview = state.overview,
+                    decimalPlaces = state.preferences.gpaDecimalPlaces,
+                    targetSemesters = targetSemesters
+                )
+            }
+            launchShareIntent(file, "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "Share Academic Word Report")
+        }
+    }
+
+    fun saveDocxToUri(uri: Uri, targetSemesters: List<SemesterWithSubjects>? = null) {
+        val state = uiState.value
+        val user = state.activeUser ?: return
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    app.contentResolver.openOutputStream(uri)?.use { out ->
+                        DocxExporter.writeDocx(
+                            outputStream = out,
+                            user = user,
+                            allSemesters = state.semesters,
+                            overview = state.overview,
+                            decimalPlaces = state.preferences.gpaDecimalPlaces,
+                            targetSemesters = targetSemesters
+                        )
+                    } ?: error("Unable to open destination file.")
+                }
+            }
+            localUiState.update {
+                it.copy(
+                    statusMessage = result.fold(
+                        onSuccess = { "Saved: Word (.docx) report saved successfully." },
+                        onFailure = { e -> "Word export failed: ${e.message}" }
                     )
                 )
             }

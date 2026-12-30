@@ -78,6 +78,7 @@ fun CircularGpaGauge(
     gpa: Double?,
     maxGpa: Double = 4.0,
     decimalPlaces: Int = 2,
+    percentage: Double? = null,
     modifier: Modifier = Modifier
 ) {
     val targetProgress = ((gpa ?: 0.0) / maxGpa).toFloat().coerceIn(0f, 1f)
@@ -97,11 +98,11 @@ fun CircularGpaGauge(
     val track = MaterialTheme.colorScheme.surfaceContainerHigh
 
     Box(
-        modifier = modifier.size(138.dp),
+        modifier = modifier.size(144.dp),
         contentAlignment = Alignment.Center
     ) {
-        Canvas(modifier = Modifier.size(138.dp)) {
-            val strokeWidth = 13.dp.toPx()
+        Canvas(modifier = Modifier.size(144.dp)) {
+            val strokeWidth = 12.dp.toPx()
             val inset = strokeWidth / 2f
             val arcSize = Size(size.width - strokeWidth, size.height - strokeWidth)
             drawArc(
@@ -126,15 +127,24 @@ fun CircularGpaGauge(
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 text = GpaCalculator.formatGpa(gpa, decimalPlaces),
-                style = MaterialTheme.typography.headlineMedium,
+                style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
                 color = animatedColor
             )
             Text(
-                text = "of 4.00",
+                text = "CGPA",
                 style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            if (percentage != null) {
+                Text(
+                    text = GpaCalculator.formatPercentage(percentage),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
     }
 }

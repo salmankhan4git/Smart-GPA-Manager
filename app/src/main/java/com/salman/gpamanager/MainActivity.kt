@@ -64,7 +64,9 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        window.isNavigationBarContrastEnforced = false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isNavigationBarContrastEnforced = false
+        }
         setContent {
             val viewModel: MainViewModel = viewModel()
             val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -89,6 +91,7 @@ private fun SmartGpaRoot(
     var currentTab by remember { mutableStateOf(MainTab.DASHBOARD) }
     var pendingPdfSemesters by remember { mutableStateOf<List<SemesterWithSubjects>?>(null) }
     var pendingXlsxSemesters by remember { mutableStateOf<List<SemesterWithSubjects>?>(null) }
+    var pendingDocxSemesters by remember { mutableStateOf<List<SemesterWithSubjects>?>(null) }
 
     val savePdfLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/pdf")
@@ -108,6 +111,15 @@ private fun SmartGpaRoot(
             viewModel.saveXlsxToUri(uri, pendingXlsxSemesters)
         }
         pendingXlsxSemesters = null
+    }
+
+    val saveDocxLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+    ) { uri ->
+        if (uri != null) {
+            viewModel.saveDocxToUri(uri, pendingDocxSemesters)
+        }
+        pendingDocxSemesters = null
     }
 
     val exportBackupLauncher = rememberLauncherForActivityResult(
@@ -245,6 +257,7 @@ private fun SmartGpaRoot(
                     goalConfig = state.goalConfig,
                     preferences = state.preferences,
                     onNavigateToSemesters = { currentTab = MainTab.SEMESTERS },
+                    onUpdateTotalDegreeCredits = viewModel::updateTotalDegreeCredits,
                     onGuestRegisterClick = { viewModel::logout }
                 )
             MainTab.SEMESTERS -> SemestersScreen(
@@ -293,17 +306,22 @@ private fun SmartGpaRoot(
                 onSharePdf = viewModel::sharePdfReport,
                 onSavePdf = { selectedList ->
                     pendingPdfSemesters = selectedList
-                    val suffix = if (selectedList.size == 1) {
-                        selectedList.first().semester.name.replace(Regex("[^A-Za-z0-9_-]"), "_")
-                    } else {
-                        "Transcript"
-                    }
-                    savePdfLauncher.launch("SmartGPA_${user.rollNumber.ifBlank { "Student" }}_$suffix.pdf")
+                    val safeRoll = if (user.rollNumber.isNotBlank()) user.rollNumber else "Student"
+                    val suffix = if (selectedList.size == 1) selectedList.first().semester.name.replace(Regex("[^A-Za-z0-9_-]"), "_") else "Transcript"
+                    savePdfLauncher.launch("SmartGPA_${safeRoll}_$suffix.pdf")
+                },
+                onShareDocx = viewModel::shareDocxReport,
+                onSaveDocx = { selectedList ->
+                    pendingDocxSemesters = selectedList
+                    val safeRoll = if (user.rollNumber.isNotBlank()) user.rollNumber else "Student"
+                    val suffix = if (selectedList.size == 1) selectedList.first().semester.name.replace(Regex("[^A-Za-z0-9_-]"), "_") else "Transcript"
+                    saveDocxLauncher.launch("SmartGPA_${safeRoll}_$suffix.docx")
                 },
                 onShareXlsx = viewModel::shareXlsxWorkbook,
                 onSaveXlsx = { selectedList ->
                     pendingXlsxSemesters = selectedList
-                    saveXlsxLauncher.launch("SmartGPA_${user.rollNumber.ifBlank { "Student" }}_Records.xlsx")
+                    val safeRoll = if (user.rollNumber.isNotBlank()) user.rollNumber else "Student"
+                    saveXlsxLauncher.launch("SmartGPA_${safeRoll}_Records.xlsx")
                 },
                 onUpdateExtendedProfile = viewModel::updateExtendedProfile,
                 onCheckForUpdates = {

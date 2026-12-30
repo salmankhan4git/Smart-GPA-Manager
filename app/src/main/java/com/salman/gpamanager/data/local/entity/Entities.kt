@@ -28,6 +28,7 @@ data class UserEntity(
     val degreeName: String = "",
     val universityName: String = "",
     val location: String = "",
+    val totalDegreeCredits: Int? = null,
     val passwordHash: String = "",
     val passwordSalt: String = "",
     val gpaScaleJson: String? = null,

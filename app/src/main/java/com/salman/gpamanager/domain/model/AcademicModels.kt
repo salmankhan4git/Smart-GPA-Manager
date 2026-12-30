@@ -65,6 +65,7 @@ data class UserProfile(
     val degreeName: String = "",
     val universityName: String = "",
     val location: String = "",
+    val totalDegreeCredits: Int? = null,
     val gpaScale: List<GpaScaleEntry>? = null,
     val lastSyncedAt: Long? = null,
     val createdAt: Long = System.currentTimeMillis()
